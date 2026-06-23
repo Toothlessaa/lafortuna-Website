@@ -1,0 +1,141 @@
+import { lazy, Suspense, useEffect } from 'react';
+import { Route, Routes, useLocation } from 'react-router-dom';
+import Footer from './components/Footer';
+import LoadingSpinner from './components/LoadingSpinner';
+import MobileQuickActions from './components/MobileQuickActions';
+import Navbar from './components/Navbar';
+import { trackPageView } from './lib/analytics';
+
+const Home = lazy(() => import('./pages/Home'));
+const About = lazy(() => import('./pages/About'));
+const Officials = lazy(() => import('./pages/Officials'));
+const Announcements = lazy(() => import('./pages/Announcements'));
+const Services = lazy(() => import('./pages/Services'));
+const Tourism = lazy(() => import('./pages/Tourism'));
+const Projects = lazy(() => import('./pages/Projects'));
+const RequestDocument = lazy(() => import('./pages/RequestDocument'));
+const TrackRequest = lazy(() => import('./pages/TrackRequest'));
+const Emergency = lazy(() => import('./pages/Emergency'));
+const Contact = lazy(() => import('./pages/Contact'));
+const Achievements = lazy(() => import('./pages/Achievements'));
+const Agriculture = lazy(() => import('./pages/Agriculture'));
+const Assistant = lazy(() => import('./pages/Assistant'));
+const Medicines = lazy(() => import('./pages/Medicines'));
+const AdminLogin = lazy(() => import('./pages/AdminLogin'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const AdminAchievements = lazy(() => import('./pages/AdminAchievements'));
+const AdminOrdinances = lazy(() => import('./pages/AdminOrdinances'));
+const AdminMedicines = lazy(() => import('./pages/AdminMedicines'));
+const AdminFees = lazy(() => import('./pages/AdminFees'));
+const AdminReleased = lazy(() => import('./pages/AdminReleased'));
+const AdminAnnouncements = lazy(() => import('./pages/AdminAnnouncements'));
+const AdminOfficials = lazy(() => import('./pages/AdminOfficials'));
+const AdminMessages = lazy(() => import('./pages/AdminMessages'));
+const AdminDocumentTypes = lazy(() => import('./pages/AdminDocumentTypes'));
+const AdminProjects = lazy(() => import('./pages/AdminProjects'));
+const AdminAgriculture = lazy(() => import('./pages/AdminAgriculture'));
+const AdminAgricultureDashboard = lazy(() => import('./pages/AgricultureDashboard'));
+const AdminAgricultureFarmers = lazy(() => import('./pages/AgricultureFarmers'));
+const AdminAgricultureFarms = lazy(() => import('./pages/AgricultureFarms'));
+const AdminAgriculturePlanting = lazy(() => import('./pages/AgriculturePlanting'));
+const AdminAgriculturePestReports = lazy(() => import('./pages/AgriculturePestReports'));
+const AdminCropInfo = lazy(() => import('./pages/AdminCropInfo'));
+const AdminDiseaseDB = lazy(() => import('./pages/AdminDiseaseDB'));
+const AdminPlantingCalendar = lazy(() => import('./pages/AdminPlantingCalendar'));
+const AdminAgriculturePrograms = lazy(() => import('./pages/AgriculturePrograms'));
+const AdminAgricultureAlerts = lazy(() => import('./pages/AgricultureAlerts'));
+const AdminStories = lazy(() => import('./pages/AdminStories'));
+const AdminDownloads = lazy(() => import('./pages/AdminDownloads'));
+const AgricultureBeneficiaries = lazy(() => import('./pages/AgricultureBeneficiaries'));
+const AdminAgriProducts = lazy(() => import('./pages/AdminAgriProducts'));
+const CropInformationCenter = lazy(() => import('./pages/CropInformationCenter'));
+const PestDiseaseDatabase = lazy(() => import('./pages/PestDiseaseDatabase'));
+const AgriculturePlantingCalendar = lazy(() => import('./pages/PlantingCalendar'));
+const AgricultureSuccessStories = lazy(() => import('./pages/SuccessStories'));
+const PurokMembers = lazy(() => import('./pages/PurokMembers'));
+const PurokActivities = lazy(() => import('./pages/PurokActivities'));
+const PurokAttendance = lazy(() => import('./pages/PurokAttendance'));
+const PurokPayments = lazy(() => import('./pages/PurokPayments'));
+const PurokClearances = lazy(() => import('./pages/PurokClearances'));
+const CheckCompliance = lazy(() => import('./pages/CheckCompliance'));
+const AgricultureDownloadCenter = lazy(() => import('./pages/DownloadCenter'));
+const ReportPestIncident = lazy(() => import('./pages/ReportPestIncident'));
+
+export default function App() {
+  const location = useLocation();
+  const isAdminPage = location.pathname.startsWith('/admin');
+
+  useEffect(() => {
+    trackPageView(`${location.pathname}${location.search}${location.hash}`);
+  }, [location.hash, location.pathname, location.search]);
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      {isAdminPage ? null : <Navbar />}
+      <main id="main-content" className="flex-1">
+        <Suspense fallback={<LoadingSpinner />}>
+          <Routes>
+            <Route path="/" element={<Home />} />
+            <Route path="/about" element={<About />} />
+            <Route path="/officials" element={<Officials />} />
+            <Route path="/announcements" element={<Announcements />} />
+            <Route path="/services" element={<Services />} />
+            <Route path="/tourism" element={<Tourism />} />
+            <Route path="/projects" element={<Projects />} />
+            <Route path="/request-document" element={<RequestDocument />} />
+            <Route path="/track-request" element={<TrackRequest />} />
+            <Route path="/emergency" element={<Emergency />} />
+            <Route path="/contact" element={<Contact />} />
+            <Route path="/achievements" element={<Achievements />} />
+            <Route path="/agriculture" element={<Agriculture />} />
+            <Route path="/agriculture/crop-center" element={<CropInformationCenter />} />
+            <Route path="/agriculture/pest-database" element={<PestDiseaseDatabase />} />
+            <Route path="/agriculture/planting-calendar" element={<AgriculturePlantingCalendar />} />
+            <Route path="/agriculture/success-stories" element={<AgricultureSuccessStories />} />
+            <Route path="/agriculture/downloads" element={<AgricultureDownloadCenter />} />
+            <Route path="/agriculture/report-incident" element={<ReportPestIncident />} />
+            <Route path="/check-compliance" element={<CheckCompliance />} />
+            <Route path="/assistant" element={<Assistant />} />
+            <Route path="/medicines" element={<Medicines />} />
+            <Route path="/admin/login" element={<AdminLogin />} />
+            <Route path="/admin/dashboard" element={<AdminDashboard />} />
+            <Route path="/admin/achievements" element={<AdminAchievements />} />
+            <Route path="/admin/ordinances" element={<AdminOrdinances />} />
+            <Route path="/admin/medicines" element={<AdminMedicines />} />
+            <Route path="/admin/fees" element={<AdminFees />} />
+            <Route path="/admin/released" element={<AdminReleased />} />
+            <Route path="/admin/announcements" element={<AdminAnnouncements />} />
+            <Route path="/admin/officials" element={<AdminOfficials />} />
+            <Route path="/admin/messages" element={<AdminMessages />} />
+            <Route path="/admin/document-types" element={<AdminDocumentTypes />} />
+            <Route path="/admin/projects" element={<AdminProjects />} />
+            <Route path="/admin/agriculture" element={<AdminAgricultureDashboard />} />
+            <Route path="/admin/agriculture/dashboard" element={<AdminAgricultureDashboard />} />
+            <Route path="/admin/agriculture/guides" element={<AdminAgriculture />} />
+            <Route path="/admin/agriculture/farmers" element={<AdminAgricultureFarmers />} />
+            <Route path="/admin/agriculture/farms" element={<AdminAgricultureFarms />} />
+            <Route path="/admin/agriculture/planting" element={<AdminAgriculturePlanting />} />
+            <Route path="/admin/agriculture/pest-reports" element={<AdminAgriculturePestReports />} />
+            <Route path="/admin/agriculture/crop-info" element={<AdminCropInfo />} />
+            <Route path="/admin/agriculture/diseases" element={<AdminDiseaseDB />} />
+            <Route path="/admin/agriculture/calendar" element={<AdminPlantingCalendar />} />
+            <Route path="/admin/agriculture/programs" element={<AdminAgriculturePrograms />} />
+            <Route path="/admin/agriculture/alerts" element={<AdminAgricultureAlerts />} />
+            <Route path="/admin/agriculture/stories" element={<AdminStories />} />
+            <Route path="/admin/agriculture/downloads" element={<AdminDownloads />} />
+            <Route path="/admin/agriculture/beneficiaries/:programId" element={<AgricultureBeneficiaries />} />
+            <Route path="/admin/agriculture/products" element={<AdminAgriProducts />} />
+            <Route path="/admin/purok/members" element={<PurokMembers />} />
+            <Route path="/admin/purok/activities" element={<PurokActivities />} />
+            <Route path="/admin/purok/attendance" element={<PurokAttendance />} />
+            <Route path="/admin/purok/payments" element={<PurokPayments />} />
+            <Route path="/admin/purok/clearances" element={<PurokClearances />} />
+            <Route path="*" element={<Home />} />
+          </Routes>
+        </Suspense>
+      </main>
+      {isAdminPage ? null : <Footer />}
+      {isAdminPage ? null : <MobileQuickActions />}
+    </div>
+  );
+}
