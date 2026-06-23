@@ -74,6 +74,14 @@ export default function AdminPageShell({ title, children }: AdminPageShellProps)
     }
 
     void checkAdmin();
+
+    // Listen for auth changes — sign out if session is revoked
+    const { data: { subscription } } = supabase!.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_OUT') {
+        navigate('/admin/login');
+      }
+    });
+    return () => subscription?.unsubscribe();
   }, [navigate, location.pathname]);
 
   async function logout() {

@@ -6,20 +6,160 @@ import { announcementImagesBucket, supabase } from '../lib/supabaseClient';
 import { useRealtime } from '../lib/useRealtime';
 import type { Announcement } from '../types';
 
+// ─── AnnouncementStats ───────────────────────────────────────────────────────
+
+function AnnouncementStats({ announcements }: { announcements: Announcement[] }) {
+  return (
+    <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      <div className="card text-center">
+        <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Total Announcements</p>
+        <p className="mt-2 font-serif text-3xl font-bold text-slate-950">{announcements.length}</p>
+      </div>
+    </div>
+  );
+}
+
+// ─── AnnouncementCard ────────────────────────────────────────────────────────
+
+function AnnouncementCard({
+  announcement,
+  onEdit,
+  onDelete,
+}: {
+  announcement: Announcement;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition-all duration-200 hover:-translate-y-1 hover:shadow-lg">
+      {announcement.image_url ? (
+        <div className="h-44 overflow-hidden">
+          <img src={announcement.image_url} alt="" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" loading="lazy" />
+        </div>
+      ) : (
+        <div className="flex h-44 items-center justify-center bg-gradient-to-br from-sky-100 via-indigo-50 to-white">
+          <svg className="h-16 w-16 text-sky-800/25" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.3"><path d="M11 5.882V19.24a1.76 1.76 0 0 1-3.417.592l-2.147-6.15M18 13a3 3 0 1 0 0-6M5.436 13.683A4.001 4.001 0 0 1 7 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 0 1-1.564-.317Z" /></svg>
+        </div>
+      )}
+
+      <div className="flex flex-1 flex-col justify-between p-5">
+        <div>
+          <p className="text-base font-black text-slate-900 leading-tight">{announcement.title}</p>
+          <p className="mt-3 line-clamp-3 text-sm leading-6 text-slate-600">{announcement.content}</p>
+        </div>
+
+        <div className="mt-5 flex gap-2 border-t border-slate-100 pt-4">
+          <button type="button" onClick={onEdit} className="inline-flex min-h-9 flex-1 items-center justify-center rounded-lg bg-sky-100 px-3 py-2 text-xs font-black text-sky-800 transition-colors duration-200 hover:bg-sky-200">
+            Edit
+          </button>
+          <button type="button" onClick={onDelete} className="inline-flex min-h-9 flex-1 items-center justify-center rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700 transition-colors duration-200 hover:bg-red-100">
+            Delete
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─── AnnouncementFormModal ───────────────────────────────────────────────────
+
+function AnnouncementFormModal({
+  open,
+  editing,
+  imageFile,
+  imageFileName,
+  onFileChange,
+  onClose,
+  onSave,
+}: {
+  open: boolean;
+  editing: Announcement | null;
+  imageFile: File | null;
+  imageFileName: string;
+  onFileChange: (file: File | null, name: string) => void;
+  onClose: () => void;
+  onSave: (event: FormEvent<HTMLFormElement>) => Promise<void>;
+}) {
+  useEffect(() => {
+    if (open) document.body.style.overflow = 'hidden';
+    else document.body.style.overflow = '';
+    return () => { document.body.style.overflow = ''; };
+  }, [open]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/60 px-4 py-8 backdrop-blur-sm" onClick={onClose} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }} role="dialog" aria-modal="true" aria-label={editing ? 'Edit announcement' : 'Add announcement'}>
+      <form key={editing?.id ?? 'new'} onSubmit={onSave} className="w-full max-w-xl rounded-3xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+          <h2 className="text-xl font-black text-slate-900">{editing ? 'Edit Announcement' : 'New Announcement'}</h2>
+          <button type="button" onClick={onClose} className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M6 6 18 18M18 6 6 18" /></svg>
+          </button>
+        </div>
+
+        <div className="grid gap-5 px-6 py-6">
+          <div className="grid gap-1.5">
+            <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Title</label>
+            <input name="title" required defaultValue={editing?.title ?? ''} placeholder="Announcement title" className="input" />
+          </div>
+
+          <div className="grid gap-1.5">
+            <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Content</label>
+            <textarea name="content" required defaultValue={editing?.content ?? ''} placeholder="Write the announcement content..." rows={5} className="input" />
+          </div>
+
+          <div className="grid gap-1.5">
+            <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Image</label>
+            <div className="flex flex-wrap items-start gap-4">
+              <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 px-5 py-4 transition-colors duration-200 hover:border-sky-300 hover:bg-sky-50">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-sky-100 text-sky-800">
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg>
+                </span>
+                <div>
+                  <p className="text-sm font-black text-sky-800">{imageFileName || 'Choose image'}</p>
+                  <p className="text-[10px] text-slate-500">JPG, PNG, WEBP</p>
+                </div>
+                <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => { const f = e.target.files?.[0] ?? null; onFileChange(f, f?.name ?? ''); }} className="sr-only" />
+              </label>
+              {editing?.image_url && !imageFile ? (
+                <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-2">
+                  <div className="h-10 w-10 overflow-hidden rounded-md bg-slate-100">
+                    <img src={editing.image_url} alt="" className="h-full w-full object-cover" />
+                  </div>
+                  <p className="text-xs text-slate-500">Current</p>
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-3 border-t border-slate-100 px-6 py-4">
+          <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
+          <button type="submit" className="btn-primary">{editing ? 'Update' : 'Add'} Announcement</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+// ─── Main Page ──────────────────────────────────────────────────────────────
+
 export default function AdminAnnouncements() {
   const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [editingAnnouncement, setEditingAnnouncement] = useState<Announcement | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [announcementToDelete, setAnnouncementToDelete] = useState<Announcement | null>(null);
   const [selectedAnnouncementIds, setSelectedAnnouncementIds] = useState<string[]>([]);
   const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
+  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imageFileName, setImageFileName] = useState('');
+  const [search, setSearch] = useState('');
 
-  useEffect(() => {
-    void loadAnnouncements();
-  }, []);
-
+  useEffect(() => { void loadAnnouncements(); }, []);
   useRealtime('announcements', useCallback(() => { void loadAnnouncements(); }, []));
 
   async function loadAnnouncements() {
@@ -38,16 +178,16 @@ export default function AdminAnnouncements() {
     if (!supabase) return;
     setError('');
     setNotice('');
-    const formData = new FormData(event.currentTarget);
-    const imageFile = formData.get('image_file');
-    let imageUrl = String(formData.get('image_url') || '') || editingAnnouncement?.image_url || null;
 
-    if (imageFile instanceof File && imageFile.size > 0) {
+    const formData = new FormData(formElement);
+    let imageUrl = editingAnnouncement?.image_url || null;
+
+    if (imageFile) {
       const safeName = imageFile.name.replace(/[^a-zA-Z0-9._-]/g, '-');
       const filePath = `${Date.now()}-${safeName}`;
       const { error: uploadError } = await supabase.storage.from(announcementImagesBucket).upload(filePath, imageFile, { upsert: false });
       if (uploadError) {
-        setError(uploadError.message);
+        setError(`Image upload failed: ${uploadError.message}`);
         return;
       }
       const { data } = supabase.storage.from(announcementImagesBucket).getPublicUrl(filePath);
@@ -69,6 +209,9 @@ export default function AdminAnnouncements() {
     }
     setNotice(editingAnnouncement ? 'Announcement updated successfully.' : 'Announcement added successfully.');
     setEditingAnnouncement(null);
+    setModalOpen(false);
+    setImageFile(null);
+    setImageFileName('');
     formElement.reset();
     await loadAnnouncements();
   }
@@ -108,31 +251,106 @@ export default function AdminAnnouncements() {
     setSelectedAnnouncementIds((ids) => (ids.length === announcements.length ? [] : announcements.map((announcement) => announcement.id)));
   }
 
+  function openAddModal() {
+    setEditingAnnouncement(null);
+    setImageFile(null);
+    setImageFileName('');
+    setModalOpen(true);
+  }
+
+  function openEditModal(announcement: Announcement) {
+    setEditingAnnouncement(announcement);
+    setImageFile(null);
+    setImageFileName('');
+    setModalOpen(true);
+  }
+
+  function closeModal() {
+    setEditingAnnouncement(null);
+    setModalOpen(false);
+    setImageFile(null);
+    setImageFileName('');
+  }
+
+  const filtered = announcements.filter((a) => {
+    if (search && !a.title.toLowerCase().includes(search.toLowerCase()) && !a.content.toLowerCase().includes(search.toLowerCase())) return false;
+    return true;
+  });
+
   return (
     <AdminPageShell title="Announcements">
       {error ? <p className="rounded-lg bg-red-50 p-4 text-sm font-bold text-red-800">{error}</p> : null}
       {notice ? <p className="rounded-lg bg-emerald-50 p-4 text-sm font-bold text-emerald-800">{notice}</p> : null}
-      <section className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
-        <form key={editingAnnouncement?.id ?? 'new-announcement'} onSubmit={saveAnnouncement} className="card grid gap-3">
-          <h2 className="text-xl font-black">{editingAnnouncement ? 'Edit Announcement' : 'Add Announcement'}</h2>
-          <input name="title" required defaultValue={editingAnnouncement?.title ?? ''} placeholder="Title" className="input" />
-          <label className="grid gap-2 text-sm font-bold text-slate-800">
-            <span>Upload Image from Computer</span>
-            <input name="image_file" type="file" accept="image/*" className="block w-full text-sm text-slate-700 file:mr-4 file:rounded-lg file:border-0 file:bg-sky-50 file:px-4 file:py-3 file:font-bold file:text-sky-800" />
-          </label>
-          <input name="image_url" defaultValue={editingAnnouncement?.image_url ?? ''} placeholder="Or paste image URL/path (optional)" className="input" />
-          <textarea name="content" required defaultValue={editingAnnouncement?.content ?? ''} placeholder="Content" rows={5} className="input" />
-          <button className="btn-primary" type="submit">{editingAnnouncement ? 'Update Announcement' : 'Add Announcement'}</button>
-          {editingAnnouncement ? <button type="button" onClick={() => setEditingAnnouncement(null)} className="btn-secondary">Cancel Edit</button> : null}
-        </form>
-        <div className="card">
-          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-            <label className="flex items-center gap-3 text-xl font-black"><input type="checkbox" checked={announcements.length > 0 && selectedAnnouncementIds.length === announcements.length} onChange={toggleAllAnnouncements} /> Announcement List</label>
-            {selectedAnnouncementIds.length ? <button type="button" onClick={() => setConfirmBulkDelete(true)} className="rounded-lg bg-red-700 px-4 py-3 text-sm font-bold text-white hover:bg-red-800">Delete Selected ({selectedAnnouncementIds.length})</button> : null}
-          </div>
-          {loading ? <LoadingSpinner label="Loading announcements" /> : <div className="mt-5 grid gap-3">{announcements.map((item) => <div key={item.id} className="rounded-lg border p-3"><div className="flex items-start gap-3"><input className="mt-1" type="checkbox" checked={selectedAnnouncementIds.includes(item.id)} onChange={() => toggleAnnouncementSelection(item.id)} aria-label={`Select ${item.title}`} /><div className="flex-1"><p className="font-bold">{item.title}</p><p className="mt-1 line-clamp-2 text-sm text-slate-600">{item.content}</p><div className="mt-2 flex gap-2"><button className="btn-secondary py-2" onClick={() => { setEditingAnnouncement(item); setNotice('Editing announcement. Update the form, then save changes.'); }}>Edit</button><button className="rounded-lg bg-red-50 px-4 py-2 text-sm font-bold text-red-700" onClick={() => setAnnouncementToDelete(item)}>Delete</button></div></div></div></div>)}</div>}
+
+      {/* Stats */}
+      <AnnouncementStats announcements={announcements} />
+
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <input
+            type="search"
+            placeholder="Search announcements..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="input min-h-11 w-full min-w-[200px] py-2 text-sm sm:w-auto"
+          />
+          {selectedAnnouncementIds.length > 0 ? (
+            <label className="flex items-center gap-2 text-sm font-bold text-slate-700">
+              <input type="checkbox" checked={announcements.length > 0 && selectedAnnouncementIds.length === announcements.length} onChange={toggleAllAnnouncements} />
+              Select all
+            </label>
+          ) : null}
         </div>
-      </section>
+        <div className="flex flex-wrap items-center gap-3">
+          {selectedAnnouncementIds.length > 0 ? (
+            <button type="button" onClick={() => setConfirmBulkDelete(true)} className="rounded-lg bg-red-700 px-4 py-3 text-sm font-bold text-white hover:bg-red-800">
+              Delete Selected ({selectedAnnouncementIds.length})
+            </button>
+          ) : null}
+          <button type="button" onClick={openAddModal} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-sky-800 px-5 py-3 text-sm font-black text-white transition-colors duration-200 hover:bg-sky-900">
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path d="M12 5v14m7-7H5" /></svg>
+            Add Announcement
+          </button>
+        </div>
+      </div>
+
+      {/* Grid */}
+      {loading ? <LoadingSpinner label="Loading announcements" /> : filtered.length === 0 ? (
+        <div className="rounded-2xl border-2 border-dashed border-slate-200 px-6 py-16 text-center">
+          <span className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+            <svg className="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.4"><path d="M11 5.882V19.24a1.76 1.76 0 0 1-3.417.592l-2.147-6.15M18 13a3 3 0 1 0 0-6M5.436 13.683A4.001 4.001 0 0 1 7 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 0 1-1.564-.317Z" /></svg>
+          </span>
+          <p className="mt-4 text-lg font-black text-slate-950">{search ? 'No matches found' : 'No announcements yet'}</p>
+          <p className="mt-1 text-sm text-slate-500">
+            {search ? 'Try different search terms.' : 'Click "Add Announcement" to create the first one.'}
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {filtered.map((item) => (
+            <AnnouncementCard
+              key={item.id}
+              announcement={item}
+              onEdit={() => openEditModal(item)}
+              onDelete={() => setAnnouncementToDelete(item)}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Modal */}
+      <AnnouncementFormModal
+        open={modalOpen}
+        editing={editingAnnouncement}
+        imageFile={imageFile}
+        imageFileName={imageFileName}
+        onFileChange={(file, name) => { setImageFile(file); setImageFileName(name); }}
+        onClose={closeModal}
+        onSave={saveAnnouncement}
+      />
+
+      {/* Delete confirmation */}
       <ConfirmDialog
         open={Boolean(announcementToDelete)}
         title="Delete Announcement?"
@@ -141,6 +359,8 @@ export default function AdminAnnouncements() {
         onCancel={() => setAnnouncementToDelete(null)}
         onConfirm={deleteAnnouncement}
       />
+
+      {/* Bulk delete confirmation */}
       <ConfirmDialog
         open={confirmBulkDelete}
         title="Delete Selected Announcements?"

@@ -1,4 +1,4 @@
-import { FormEvent, useState, useRef } from 'react';
+import { FormEvent, useEffect, useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import SectionHeader from '../components/SectionHeader';
 import LoadingSpinner from '../components/LoadingSpinner';
@@ -25,7 +25,9 @@ export default function CheckCompliance() {
   const [payingPenalty, setPayingPenalty] = useState<string | null>(null);
   const [payingAll, setPayingAll] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [live, setLive] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const memberIdRef = useRef<string | null>(null);
 
   async function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -68,19 +70,42 @@ export default function CheckCompliance() {
 
     const found = members[0] as PurokMember;
     setMember(found);
-
-    const [clearanceRes, attendanceRes] = await Promise.all([
-      supabase.from('purok_clearances').select('*').eq('member_id', found.id).order('created_at', { ascending: false }).limit(1),
-      supabase.from('purok_attendance').select('*, purok_activities(*)').eq('member_id', found.id).order('created_at', { ascending: false }).limit(100),
-    ]);
-
-    if (clearanceRes.error) setError(clearanceRes.error.message);
-    if (attendanceRes.error) setError(attendanceRes.error.message);
-
-    setClearance((clearanceRes.data?.[0] as PurokClearance) ?? null);
-    setAttendance((attendanceRes.data ?? []) as AttendanceWithActivity[]);
+    memberIdRef.current = found.id;
+    await refreshData(found.id);
     setSearching(false);
   }
+
+  async function refreshData(memberId: string) {
+    if (!supabase) return;
+    const [clearanceRes, attendanceRes] = await Promise.all([
+      supabase.from('purok_clearances').select('*').eq('member_id', memberId).order('created_at', { ascending: false }).limit(1),
+      supabase.from('purok_attendance').select('*, purok_activities(*)').eq('member_id', memberId).order('created_at', { ascending: false }).limit(100),
+    ]);
+    if (clearanceRes.error) setError(clearanceRes.error.message);
+    if (attendanceRes.error) setError(attendanceRes.error.message);
+    setClearance((clearanceRes.data?.[0] as PurokClearance) ?? null);
+    setAttendance((attendanceRes.data ?? []) as AttendanceWithActivity[]);
+  }
+
+  // Real-time updates — refresh when treasurer marks payment or issues clearance
+  useEffect(() => {
+    const client = supabase;
+    const mId = memberIdRef.current;
+    if (!client || !mId) return;
+
+    setLive(true);
+    const channel = client
+      .channel(`compliance-${mId}`)
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'purok_attendance', filter: `member_id=eq.${mId}` }, () => {
+        void refreshData(mId);
+      })
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'purok_clearances', filter: `member_id=eq.${mId}` }, () => {
+        void refreshData(mId);
+      })
+      .subscribe();
+
+    return () => { client.removeChannel(channel); };
+  }, [member?.id]);
 
   const unpaidPenalties = attendance.filter((a) => !a.attended && !a.penalty_paid);
   const activeClearance = clearance?.status === 'active';
@@ -193,10 +218,20 @@ export default function CheckCompliance() {
 
       {member && !searching ? (
         <div className="grid gap-6">
-          <div className="card">
-            <p className="text-sm font-black text-slate-500">Member</p>
-            <p className="mt-1 text-xl font-bold text-slate-950">{member.full_name}</p>
-            <span className="mt-1 inline-flex rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-black uppercase tracking-[0.14em] text-sky-800 ring-1 ring-sky-200">{member.purok}</span>
+          <div className="flex items-start justify-between gap-4">
+            <div className="card flex-1">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-black text-slate-500">Member</p>
+                  <p className="mt-1 text-xl font-bold text-slate-950">{member.full_name}</p>
+                  <span className="mt-1 inline-flex rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-black uppercase tracking-[0.14em] text-sky-800 ring-1 ring-sky-200">{member.purok}</span>
+                </div>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-black uppercase tracking-wide text-emerald-800">
+                  <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                  Live
+                </span>
+              </div>
+            </div>
           </div>
 
           <div className="card grid gap-4">

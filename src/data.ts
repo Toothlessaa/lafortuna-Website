@@ -1,4 +1,4 @@
-import type { Achievement, AchievementCategory, AgriculturalPost, Announcement, BarangayProject, DocumentType, Medicine, MedicineCategory, Official, Ordinance, PaymentMethod, Service, StockLevel, TouristSpot } from './types';
+import type { Achievement, AchievementCategory, AgriculturalPost, Announcement, BarangayProject, Medicine, MedicineCategory, Official, Ordinance, PaymentMethod, Service, StockLevel, TouristSpot } from './types';
 
 export const PAYMENT_METHODS: Record<PaymentMethod, { id: PaymentMethod; label: string; shortLabel: string; accountNumber?: string; accountName?: string; receiverName?: string; bankName?: string; qrImage?: string; instructions: string; icon: string }> = {
   gcash: {
@@ -40,22 +40,6 @@ export const PAYMENT_METHODS: Record<PaymentMethod, { id: PaymentMethod; label: 
 };
 
 export const PAYMENT_METHOD_ORDER: PaymentMethod[] = ['gcash', 'gcash_qr', 'palawan', 'landbank'];
-
-export const PAID_DOCUMENT_TYPES: DocumentType[] = ['Barangay Clearance', 'Certificate of Residency', 'Business Clearance'];
-
-export const FALLBACK_FEES: Record<string, number> = {
-  'Barangay Clearance': 100,
-  'Certificate of Residency': 50,
-  'Business Clearance': 150,
-};
-
-export function isPaidDocument(type: DocumentType): boolean {
-  return PAID_DOCUMENT_TYPES.includes(type);
-}
-
-export function getFallbackFee(type: DocumentType): number {
-  return FALLBACK_FEES[type] ?? 0;
-}
 
 export const MEDICINE_CATEGORIES: MedicineCategory[] = ['Pain Relief', 'Vitamins', 'Antibiotics', 'First Aid', 'Cough & Cold', 'Other'];
 
@@ -117,14 +101,14 @@ export const services: Service[] = [
     icon: 'M9 12h6m-6 4h6M7 4h10a2 2 0 0 1 2 2v16l-4-2-4 2-4-2-4 2V6a2 2 0 0 1 2-2Z',
     description: 'Official clearance for employment, school, and general transactions.',
     requirements: ['Valid ID', 'Proof of residency', 'Cedula if available'],
-    fee: FALLBACK_FEES['Barangay Clearance'],
+    fee: 100,
   },
   {
     name: 'Certificate of Residency',
     icon: 'M3 10.5 12 3l9 7.5V21a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1V10.5Z',
     description: 'Certification that the requester is a resident of Barangay La Fortuna.',
     requirements: ['Valid ID', 'Current address details', 'Purok or sitio'],
-    fee: FALLBACK_FEES['Certificate of Residency'],
+    fee: 50,
   },
   {
     name: 'Certificate of Indigency',
@@ -137,7 +121,7 @@ export const services: Service[] = [
     icon: 'M4 7h16v14H4V7Zm4 0V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2',
     description: 'Clearance for local businesses operating within the barangay.',
     requirements: ['Valid ID', 'Business details', 'Location of business'],
-    fee: FALLBACK_FEES['Business Clearance'],
+    fee: 150,
   },
   {
     name: 'Blotter Report',

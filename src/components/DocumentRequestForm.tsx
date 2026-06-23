@@ -1,7 +1,8 @@
-import { FormEvent, useEffect, useRef, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { fetchDocumentFees, isSupabaseConfigured, proofOfPaymentBucket, supabase, validIdBucket } from '../lib/supabaseClient';
-import { getFallbackFee, PAYMENT_METHOD_ORDER, PAYMENT_METHODS } from '../data';
+import { useRealtime } from '../lib/useRealtime';
+import { PAYMENT_METHOD_ORDER, PAYMENT_METHODS } from '../data';
 import type { DocumentType, DocumentTypeRecord, PaymentMethod, PurokMember } from '../types';
 import PaymentInstructions from './PaymentInstructions';
 
@@ -17,17 +18,6 @@ const purposeOptions: Record<string, string[]> = {
   'Business Clearance': ['New Business Permit', 'Business Permit Renewal', 'Business Requirement', 'Other'],
   'Blotter Report': ['Incident Report', 'Complaint Record', 'Police Requirement', 'Legal Reference', 'Other'],
 };
-
-type PaidDoc = { name: string };
-const paidDocumentTypes: PaidDoc[] = [
-  { name: 'Barangay Clearance' },
-  { name: 'Certificate of Residency' },
-  { name: 'Business Clearance' },
-];
-
-function isPaidDocument(type: string): boolean {
-  return paidDocumentTypes.some((d) => d.name === type);
-}
 
 type Props = {
   initialName?: string;
@@ -76,20 +66,27 @@ export default function DocumentRequestForm({ initialName, initialPurok }: Props
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
 
-  useEffect(() => {
+  const loadDocumentTypes = useCallback(async () => {
     if (!supabase) { setDocTypesLoading(false); return; }
-    void (async () => {
-      const { data } = await supabase.from('document_types').select('*').order('sort_order', { ascending: true });
-      const list = (data ?? []) as DocumentTypeRecord[];
-      setDocumentTypes(list);
-      if (list.length > 0 && !form.document_type) {
-        setForm((prev) => ({ ...prev, document_type: list[0].name }));
-      }
-      setDocTypesLoading(false);
-    })();
+    const { data } = await supabase.from('document_types').select('*').order('sort_order', { ascending: true });
+    const list = (data ?? []) as DocumentTypeRecord[];
+    setDocumentTypes(list);
+    setForm((prev) => {
+      if (list.length === 0) return prev;
+      if (prev.document_type && list.some((dt) => dt.name === prev.document_type)) return prev;
+      return { ...prev, document_type: list[0].name };
+    });
+    setDocTypesLoading(false);
   }, []);
 
-  const requiresPayment = form.document_type ? isPaidDocument(form.document_type) : false;
+  useEffect(() => {
+    void loadDocumentTypes();
+  }, [loadDocumentTypes]);
+
+  useRealtime('document_types', loadDocumentTypes);
+
+  const selectedDocumentType = documentTypes.find((dt) => dt.name === form.document_type);
+  const requiresPayment = Boolean(selectedDocumentType?.is_paid);
 
   // Compliance check — look up purok member when name + purok are filled
   useEffect(() => {
@@ -164,13 +161,15 @@ export default function DocumentRequestForm({ initialName, initialPurok }: Props
       const fees = await fetchDocumentFees();
       if (!active) return;
       const match = fees.find((fee) => fee.document_type === form.document_type);
-      const amount = match?.is_active === false ? 0 : (match?.fee_amount ?? getFallbackFee(form.document_type));
+      const amount = match?.is_active === false
+        ? 0
+        : (match?.fee_amount ?? selectedDocumentType?.default_fee ?? 0);
       setFeeAmount(amount);
     })();
     return () => {
       active = false;
     };
-  }, [form.document_type]);
+  }, [form.document_type, selectedDocumentType]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();

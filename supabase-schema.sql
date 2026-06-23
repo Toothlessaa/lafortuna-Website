@@ -539,7 +539,7 @@ returns table (
   fee_amount numeric
 )
 language sql
-security definer
+security invoker
 set search_path = public
 as $$
   select

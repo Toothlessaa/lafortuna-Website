@@ -3,6 +3,7 @@ import SectionHeader from '../components/SectionHeader';
 import { fallbackOrdinances } from '../data';
 import { fetchOrdinances, isSupabaseConfigured } from '../lib/supabaseClient';
 import { askOrdinanceAssistant, isGeminiConfigured, searchOrdinanceChunks } from '../lib/gemini';
+import { findOrdinanceAnswer } from '../lib/ordinanceBotData';
 import type { Ordinance } from '../types';
 
 type Message = {
@@ -52,14 +53,20 @@ export default function Assistant() {
     setLoading(true);
 
     try {
-      const relevant = searchOrdinanceChunks(ordinances, text.trim());
-      const answer = await askOrdinanceAssistant(text.trim(), relevant);
-      setMessages((prev) => [...prev, { role: 'assistant', text: answer }]);
+      if (geminiReady) {
+        const relevant = searchOrdinanceChunks(ordinances, text.trim());
+        const answer = await askOrdinanceAssistant(text.trim(), relevant);
+        setMessages((prev) => [...prev, { role: 'assistant', text: answer }]);
+      } else {
+        // Static fallback — simulate response delay
+        await new Promise((r) => setTimeout(r, 600));
+        setMessages((prev) => [...prev, { role: 'assistant', text: findOrdinanceAnswer(text.trim()) }]);
+      }
     } catch {
       setMessages((prev) => [...prev, { role: 'assistant', text: 'Sorry, something went wrong. Please try again.' }]);
     }
     setLoading(false);
-  }, [loading, ordinances]);
+  }, [loading, ordinances, geminiReady]);
 
   return (
     <section className="container-page py-8 sm:py-12">
@@ -70,10 +77,15 @@ export default function Assistant() {
       />
 
       {!geminiReady ? (
-        <div className="card mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-800">
-          The AI assistant needs a Gemini API key. Set VITE_GEMINI_API_KEY in your .env file to enable it.
+        <div className="card mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
+          <p className="font-bold">Using basic mode</p>
+          <p className="mt-1">The AI-powered assistant needs a Gemini API key to enable smarter answers. A basic version is active with common questions and answers.</p>
         </div>
-      ) : null}
+      ) : (
+        <div className="card mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-bold text-emerald-800">
+          AI assistant is active and ready.
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_2fr]">
         <div className="card order-2 lg:order-1">

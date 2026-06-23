@@ -21,18 +21,154 @@ const MONTHS = [
   { value: 12, label: 'December' },
 ];
 
+const monthLabel = (m: number) => MONTHS.find((x) => x.value === m)?.label ?? m;
+
+function CalendarStats({ entries }: { entries: PlantingCalendarEntry[] }) {
+  const total = entries.length;
+  const uniqueCrops = new Set(entries.map((e) => e.crop)).size;
+
+  return (
+    <div className="grid grid-cols-2 gap-4 sm:grid-cols-2">
+      {[
+        { label: 'Total Entries', value: total, color: 'text-slate-950' },
+        { label: 'Unique Crops', value: uniqueCrops, color: 'text-emerald-700' },
+      ].map((stat) => (
+        <div key={stat.label} className="card text-center">
+          <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">{stat.label}</p>
+          <p className={`mt-2 font-serif text-3xl font-bold ${stat.color}`}>{stat.value}</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function CalendarCard({
+  entry,
+  onEdit,
+  onDelete,
+}: {
+  entry: PlantingCalendarEntry;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition-all duration-200 hover:-translate-y-1 hover:shadow-lg">
+      <div className="flex h-44 items-center justify-center bg-gradient-to-br from-blue-100 via-indigo-50 to-white">
+        <span className="grid h-20 w-20 place-items-center rounded-2xl bg-gradient-to-br from-blue-100 to-indigo-100 text-3xl font-black text-indigo-800 ring-2 ring-white shadow-sm">
+          {entry.crop.charAt(0).toUpperCase()}
+        </span>
+      </div>
+
+      <div className="flex flex-1 flex-col justify-between p-5">
+        <div>
+          <div className="flex items-start justify-between gap-3">
+            <p className="text-base font-black text-slate-900 leading-tight">{entry.crop}</p>
+            <span className="shrink-0 rounded-full bg-sky-50 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide ring-1 ring-sky-200 text-sky-800">
+              {entry.activity}
+            </span>
+          </div>
+          <p className="mt-2 text-xs text-slate-500">{monthLabel(entry.month_start)} – {monthLabel(entry.month_end)}</p>
+          {entry.notes ? <p className="mt-3 line-clamp-2 text-sm leading-6 text-slate-600">{entry.notes}</p> : null}
+        </div>
+
+        <div className="mt-5 flex gap-2 border-t border-slate-100 pt-4">
+          <button type="button" onClick={onEdit} className="inline-flex min-h-9 flex-1 items-center justify-center rounded-lg bg-sky-100 px-3 py-2 text-xs font-black text-sky-800 transition-colors duration-200 hover:bg-sky-200">
+            Edit
+          </button>
+          <button type="button" onClick={onDelete} className="inline-flex min-h-9 flex-1 items-center justify-center rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700 transition-colors duration-200 hover:bg-red-100">
+            Delete
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function CalendarFormModal({
+  open,
+  editing,
+  onClose,
+  onSave,
+}: {
+  open: boolean;
+  editing: PlantingCalendarEntry | null;
+  onClose: () => void;
+  onSave: (event: FormEvent<HTMLFormElement>) => Promise<void>;
+}) {
+  useEffect(() => {
+    if (open) document.body.style.overflow = 'hidden';
+    else document.body.style.overflow = '';
+    return () => { document.body.style.overflow = ''; };
+  }, [open]);
+
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/60 px-4 py-8 backdrop-blur-sm" onClick={onClose} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }} role="dialog" aria-modal="true" aria-label={editing ? 'Edit calendar entry' : 'Add calendar entry'}>
+      <form key={editing?.id ?? 'new'} onSubmit={onSave} className="w-full max-w-xl rounded-3xl bg-white shadow-2xl" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+          <h2 className="text-xl font-black text-slate-900">{editing ? 'Edit Calendar Entry' : 'New Calendar Entry'}</h2>
+          <button type="button" onClick={onClose} className="rounded-full p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M6 6 18 18M18 6 6 18" /></svg>
+          </button>
+        </div>
+
+        <div className="grid gap-5 px-6 py-6">
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Crop</label>
+              <input name="crop" required defaultValue={editing?.crop ?? ''} placeholder="Crop name" className="input" />
+            </div>
+            <div className="grid gap-1.5">
+              <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Activity</label>
+              <input name="activity" required defaultValue={editing?.activity ?? ''} placeholder="e.g. Land Preparation, Planting" className="input" />
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-1.5">
+              <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Start Month</label>
+              <select name="month_start" required defaultValue={editing?.month_start ?? 1} className="input">
+                {MONTHS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+              </select>
+            </div>
+            <div className="grid gap-1.5">
+              <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">End Month</label>
+              <select name="month_end" required defaultValue={editing?.month_end ?? 12} className="input">
+                {MONTHS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+              </select>
+            </div>
+            <div className="grid gap-1.5">
+              <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Sort Order</label>
+              <input name="sort_order" type="number" defaultValue={editing?.sort_order ?? 0} placeholder="Sort" className="input" />
+            </div>
+          </div>
+
+          <div className="grid gap-1.5">
+            <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Notes (optional)</label>
+            <textarea name="notes" defaultValue={editing?.notes ?? ''} placeholder="Additional notes..." rows={3} className="input" />
+          </div>
+        </div>
+
+        <div className="flex items-center justify-end gap-3 border-t border-slate-100 px-6 py-4">
+          <button type="button" onClick={onClose} className="btn-secondary">Cancel</button>
+          <button type="submit" className="btn-primary">{editing ? 'Update' : 'Add'} Entry</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
 export default function AdminPlantingCalendar() {
   const [items, setItems] = useState<PlantingCalendarEntry[]>([]);
   const [editing, setEditing] = useState<PlantingCalendarEntry | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<PlantingCalendarEntry | null>(null);
 
-  useEffect(() => {
-    void load();
-  }, []);
-
+  useEffect(() => { void load(); }, []);
   useRealtime('planting_calendar', useCallback(() => { void load(); }, []));
 
   async function load() {
@@ -47,8 +183,7 @@ export default function AdminPlantingCalendar() {
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) return;
-    setError('');
-    setNotice('');
+    setError(''); setNotice('');
 
     const fd = new FormData(event.currentTarget);
 
@@ -67,6 +202,7 @@ export default function AdminPlantingCalendar() {
     if (result.error) { setError(result.error.message); return; }
     setNotice(editing ? 'Calendar entry updated.' : 'Calendar entry added.');
     setEditing(null);
+    setModalOpen(false);
     event.currentTarget.reset();
     await load();
   }
@@ -78,65 +214,75 @@ export default function AdminPlantingCalendar() {
     setDeleteTarget(null);
     setItems((prev) => prev.filter((i) => i.id !== deleteTarget.id));
     setNotice('Calendar entry deleted.');
+    await load();
   }
 
-  const monthLabel = (m: number) => MONTHS.find((x) => x.value === m)?.label ?? m;
+  function openAddModal() {
+    setEditing(null);
+    setModalOpen(true);
+  }
+
+  function openEditModal(entry: PlantingCalendarEntry) {
+    setEditing(entry);
+    setModalOpen(true);
+  }
+
+  function closeModal() {
+    setEditing(null);
+    setModalOpen(false);
+  }
 
   return (
     <AdminPageShell title="Planting Calendar">
       {error ? <p className="rounded-lg bg-red-50 p-4 text-sm font-bold text-red-800">{error}</p> : null}
       {notice ? <p className="rounded-lg bg-emerald-50 p-4 text-sm font-bold text-emerald-800">{notice}</p> : null}
 
-      <form key={editing?.id ?? 'new'} onSubmit={save} className="card grid gap-3">
-        <h2 className="text-xl font-black">{editing ? 'Edit Calendar Entry' : 'Add Calendar Entry'}</h2>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <input name="crop" required defaultValue={editing?.crop ?? ''} placeholder="Crop name" className="input" />
-          <input name="activity" required defaultValue={editing?.activity ?? ''} placeholder="e.g. Land Preparation, Planting, Harvesting" className="input" />
-        </div>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <select name="month_start" required defaultValue={editing?.month_start ?? 1} className="input">
-            {MONTHS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-          </select>
-          <select name="month_end" required defaultValue={editing?.month_end ?? 12} className="input">
-            {MONTHS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-          </select>
-          <input name="sort_order" type="number" defaultValue={editing?.sort_order ?? 0} placeholder="Sort order" className="input" />
-        </div>
-        <input name="notes" defaultValue={editing?.notes ?? ''} placeholder="Notes (optional)" className="input" />
-        <div className="flex gap-3">
-          <button className="btn-primary" type="submit">{editing ? 'Update' : 'Add Calendar Entry'}</button>
-          {editing ? <button type="button" onClick={() => setEditing(null)} className="btn-secondary">Cancel</button> : null}
-        </div>
-      </form>
+      <CalendarStats entries={items} />
 
-      <section className="card grid gap-4">
-        <h2 className="text-xl font-black">Calendar Entries ({items.length})</h2>
-        {loading ? <LoadingSpinner label="Loading calendar entries" /> : items.length === 0 ? (
-          <p className="py-10 text-center text-sm text-slate-600">No calendar entries added yet.</p>
-        ) : (
-          <div className="grid gap-3">
-            {items.map((item) => (
-              <div key={item.id} className="flex flex-wrap items-start gap-3 rounded-xl border border-[var(--border-line)] bg-[var(--surface-subtle)] p-3 sm:flex-nowrap">
-                <span className="grid h-14 w-14 shrink-0 place-items-center rounded-lg bg-gradient-to-br from-blue-100 to-indigo-100 font-bold text-indigo-800 ring-2 ring-white shadow-sm">{item.crop.charAt(0).toUpperCase()}</span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="font-bold text-slate-950">{item.crop}</p>
-                    <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em] text-sky-800 ring-1 ring-sky-200">{item.activity}</span>
-                  </div>
-                  <p className="mt-1 text-xs text-slate-500">{monthLabel(item.month_start)} – {monthLabel(item.month_end)}</p>
-                  {item.notes ? <p className="mt-0.5 text-sm text-slate-600">{item.notes}</p> : null}
-                </div>
-                <div className="flex shrink-0 gap-2">
-                  <button type="button" onClick={() => setEditing(item)} className="rounded-lg bg-sky-100 px-3 py-2 text-xs font-black text-sky-800 transition-colors duration-200 hover:bg-sky-200">Edit</button>
-                  <button type="button" onClick={() => setDeleteTarget(item)} className="rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700 transition-colors duration-200 hover:bg-red-100">Delete</button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div />
+        <button type="button" onClick={openAddModal} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-sky-800 px-5 py-3 text-sm font-black text-white transition-colors duration-200 hover:bg-sky-900">
+          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path d="M12 5v14m7-7H5" /></svg>
+          Add Entry
+        </button>
+      </div>
 
-      <ConfirmDialog open={Boolean(deleteTarget)} title="Delete Calendar Entry?" message={`Remove ${deleteTarget?.crop ?? 'this entry'}? This cannot be undone.`} confirmLabel="Delete" onCancel={() => setDeleteTarget(null)} onConfirm={remove} />
+      {loading ? <LoadingSpinner label="Loading calendar entries" /> : items.length === 0 ? (
+        <div className="rounded-2xl border-2 border-dashed border-slate-200 px-6 py-16 text-center">
+          <span className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-400">
+            <svg className="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.4"><path d="M6 6h12v12H6z" /></svg>
+          </span>
+          <p className="mt-4 text-lg font-black text-slate-950">No calendar entries yet</p>
+          <p className="mt-1 text-sm text-slate-500">Click "Add Entry" to create the first one.</p>
+        </div>
+      ) : (
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {items.map((item) => (
+            <CalendarCard
+              key={item.id}
+              entry={item}
+              onEdit={() => openEditModal(item)}
+              onDelete={() => setDeleteTarget(item)}
+            />
+          ))}
+        </div>
+      )}
+
+      <CalendarFormModal
+        open={modalOpen}
+        editing={editing}
+        onClose={closeModal}
+        onSave={save}
+      />
+
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Delete Calendar Entry?"
+        message={`Remove "${deleteTarget?.crop ?? 'this entry'}"? This cannot be undone.`}
+        confirmLabel="Delete"
+        onCancel={() => setDeleteTarget(null)}
+        onConfirm={remove}
+      />
     </AdminPageShell>
   );
 }

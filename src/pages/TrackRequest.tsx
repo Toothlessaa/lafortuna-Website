@@ -25,6 +25,7 @@ export default function TrackRequest() {
   const [lastContactNumber, setLastContactNumber] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [live, setLive] = useState(false);
 
   useEffect(() => {
     setLastRequestId(localStorage.getItem('laf-last-request-id') ?? '');
@@ -67,7 +68,32 @@ export default function TrackRequest() {
     setLastRequestId(requestId);
     setLastContactNumber(contactNumber);
     setRequest(result as TrackedRequest);
+    setLive(true);
+    // Realtime subscription will be managed by the useEffect below
   }
+
+  // Real-time updates — refresh when admin updates request status
+  useEffect(() => {
+    const client = supabase;
+    if (!client || !request) return;
+
+    const channel = client
+      .channel(`track-${request.id}`)
+      .on('postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'document_requests', filter: `id=eq.${request.id}` },
+        async () => {
+          const { data } = await client.rpc('track_document_request', {
+            p_request_id: request.id,
+            p_contact_number: lastContactNumber || '',
+          });
+          const result = Array.isArray(data) ? data[0] : null;
+          if (result) setRequest(result as TrackedRequest);
+        }
+      )
+      .subscribe();
+
+    return () => { client.removeChannel(channel); };
+  }, [request?.id]);
 
   return (
     <section className="container-page py-8 sm:py-12">
@@ -97,9 +123,17 @@ export default function TrackRequest() {
           {request ? (
             <>
               <div className="card">
-                <div className="flex flex-wrap items-center gap-2">
-                  <StatusBadge status={request.status} />
-                  <StatusBadge kind="payment" status={request.payment_status} />
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <StatusBadge status={request.status} />
+                    <StatusBadge kind="payment" status={request.payment_status} />
+                  </div>
+                  {live ? (
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-black uppercase tracking-wide text-emerald-800">
+                      <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
+                      Live
+                    </span>
+                  ) : null}
                 </div>
                 <div className="mt-5 grid gap-4">
                   <div>
