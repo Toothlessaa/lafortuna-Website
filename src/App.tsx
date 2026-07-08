@@ -48,18 +48,12 @@ const AdminStories = lazy(() => import('./pages/AdminStories'));
 const AdminDownloads = lazy(() => import('./pages/AdminDownloads'));
 const AgricultureBeneficiaries = lazy(() => import('./pages/AgricultureBeneficiaries'));
 const AdminAgriProducts = lazy(() => import('./pages/AdminAgriProducts'));
-const CropInformationCenter = lazy(() => import('./pages/CropInformationCenter'));
-const PestDiseaseDatabase = lazy(() => import('./pages/PestDiseaseDatabase'));
-const AgriculturePlantingCalendar = lazy(() => import('./pages/PlantingCalendar'));
-const AgricultureSuccessStories = lazy(() => import('./pages/SuccessStories'));
 const PurokMembers = lazy(() => import('./pages/PurokMembers'));
-const PurokActivities = lazy(() => import('./pages/PurokActivities'));
-const PurokAttendance = lazy(() => import('./pages/PurokAttendance'));
-const PurokPayments = lazy(() => import('./pages/PurokPayments'));
-const PurokClearances = lazy(() => import('./pages/PurokClearances'));
-const CheckCompliance = lazy(() => import('./pages/CheckCompliance'));
-const AgricultureDownloadCenter = lazy(() => import('./pages/DownloadCenter'));
-const ReportPestIncident = lazy(() => import('./pages/ReportPestIncident'));
+// const PurokActivities = lazy(() => import('./pages/PurokActivities'));
+// const PurokAttendance = lazy(() => import('./pages/PurokAttendance'));
+// const PurokPayments = lazy(() => import('./pages/PurokPayments'));
+// const PurokClearances = lazy(() => import('./pages/PurokClearances'));
+// const CheckCompliance = lazy(() => import('./pages/CheckCompliance'));
 
 export default function App() {
   const location = useLocation();
@@ -88,13 +82,7 @@ export default function App() {
             <Route path="/contact" element={<Contact />} />
             <Route path="/achievements" element={<Achievements />} />
             <Route path="/agriculture" element={<Agriculture />} />
-            <Route path="/agriculture/crop-center" element={<CropInformationCenter />} />
-            <Route path="/agriculture/pest-database" element={<PestDiseaseDatabase />} />
-            <Route path="/agriculture/planting-calendar" element={<AgriculturePlantingCalendar />} />
-            <Route path="/agriculture/success-stories" element={<AgricultureSuccessStories />} />
-            <Route path="/agriculture/downloads" element={<AgricultureDownloadCenter />} />
-            <Route path="/agriculture/report-incident" element={<ReportPestIncident />} />
-            <Route path="/check-compliance" element={<CheckCompliance />} />
+            {/* <Route path="/check-compliance" element={<CheckCompliance />} /> */}
             <Route path="/assistant" element={<Assistant />} />
             <Route path="/medicines" element={<Medicines />} />
             <Route path="/admin/login" element={<AdminLogin />} />
@@ -126,10 +114,10 @@ export default function App() {
             <Route path="/admin/agriculture/beneficiaries/:programId" element={<AgricultureBeneficiaries />} />
             <Route path="/admin/agriculture/products" element={<AdminAgriProducts />} />
             <Route path="/admin/purok/members" element={<PurokMembers />} />
-            <Route path="/admin/purok/activities" element={<PurokActivities />} />
-            <Route path="/admin/purok/attendance" element={<PurokAttendance />} />
-            <Route path="/admin/purok/payments" element={<PurokPayments />} />
-            <Route path="/admin/purok/clearances" element={<PurokClearances />} />
+            {/* <Route path="/admin/purok/activities" element={<PurokActivities />} /> */}
+            {/* <Route path="/admin/purok/attendance" element={<PurokAttendance />} /> */}
+            {/* <Route path="/admin/purok/payments" element={<PurokPayments />} /> */}
+            {/* <Route path="/admin/purok/clearances" element={<PurokClearances />} /> */}
             <Route path="*" element={<Home />} />
           </Routes>
         </Suspense>

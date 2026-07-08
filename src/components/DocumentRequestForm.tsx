@@ -3,13 +3,12 @@ import { Link } from 'react-router-dom';
 import { fetchDocumentFees, isSupabaseConfigured, proofOfPaymentBucket, supabase, validIdBucket } from '../lib/supabaseClient';
 import { useRealtime } from '../lib/useRealtime';
 import { PAYMENT_METHOD_ORDER, PAYMENT_METHODS } from '../data';
-import type { DocumentType, DocumentTypeRecord, PaymentMethod, PurokMember } from '../types';
+import type { DocumentType, DocumentTypeRecord, PaymentMethod, Purok } from '../types';
+import PaymentGuide from './PaymentGuide';
 import PaymentInstructions from './PaymentInstructions';
 
 const supportedValidIdTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif'];
 const supportedProofTypes = ['image/jpeg', 'image/png', 'image/webp'];
-
-const PUROK_OPTIONS = ['Purok 1', 'Purok 2', 'Purok 3', 'Purok 4', 'Purok 5', 'Purok 6', 'Purok 7', 'Purok 8', 'Purok 9', 'Purok 10', 'Other'];
 
 const purposeOptions: Record<string, string[]> = {
   'Barangay Clearance': ['Employment', 'School Requirement', 'Government Transaction', 'Loan Application', 'Travel Requirement', 'Other'],
@@ -38,13 +37,20 @@ function makeInitialForm(name?: string, purok?: string) {
   };
 }
 
-type ComplianceState = {
-  status: 'checking' | 'clear' | 'blocked' | 'not_found';
-  member: PurokMember | null;
-  penalties: number;
-  missedCount: number;
-  message: string;
-};
+// type ComplianceState = {
+//   status: 'checking' | 'clear' | 'blocked' | 'not_found';
+//   member: PurokMember | null;
+//   penalties: number;
+//   missedCount: number;
+//   message: string;
+// };
+
+// type ComplianceResult = {
+//   status: 'clear' | 'blocked' | 'not_found';
+//   penalties: number;
+//   missed_count: number;
+//   message: string;
+// };
 
 export default function DocumentRequestForm({ initialName, initialPurok }: Props) {
   const [form, setForm] = useState(makeInitialForm(initialName, initialPurok));
@@ -52,8 +58,8 @@ export default function DocumentRequestForm({ initialName, initialPurok }: Props
   const [documentTypes, setDocumentTypes] = useState<DocumentTypeRecord[]>([]);
   const [docTypesLoading, setDocTypesLoading] = useState(true);
   const [validId, setValidId] = useState<File | null>(null);
-  const [compliance, setCompliance] = useState<ComplianceState | null>(null);
-  const complianceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // const [compliance, setCompliance] = useState<ComplianceState | null>(null);
+  // const complianceTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [validIdName, setValidIdName] = useState('');
   const [proofOfPayment, setProofOfPayment] = useState<File | null>(null);
   const [proofName, setProofName] = useState('');
@@ -65,6 +71,9 @@ export default function DocumentRequestForm({ initialName, initialPurok }: Props
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [purokOptions, setPurokOptions] = useState<Purok[]>([]);
+  const [purokDropdownOpen, setPurokDropdownOpen] = useState(false);
+  const purokDropdownRef = useRef<HTMLDivElement>(null);
 
   const loadDocumentTypes = useCallback(async () => {
     if (!supabase) { setDocTypesLoading(false); return; }
@@ -81,79 +90,63 @@ export default function DocumentRequestForm({ initialName, initialPurok }: Props
 
   useEffect(() => {
     void loadDocumentTypes();
+    if (supabase) void supabase.from('puroks').select('*').order('id').then(({ data }) => setPurokOptions((data ?? []) as Purok[]));
   }, [loadDocumentTypes]);
+
+  useEffect(() => {
+    function closePurokDropdown(event: MouseEvent) {
+      if (!purokDropdownRef.current?.contains(event.target as Node)) {
+        setPurokDropdownOpen(false);
+      }
+    }
+
+    document.addEventListener('mousedown', closePurokDropdown);
+    return () => document.removeEventListener('mousedown', closePurokDropdown);
+  }, []);
 
   useRealtime('document_types', loadDocumentTypes);
 
   const selectedDocumentType = documentTypes.find((dt) => dt.name === form.document_type);
   const requiresPayment = Boolean(selectedDocumentType?.is_paid);
 
-  // Compliance check — look up purok member when name + purok are filled
-  useEffect(() => {
-    if (!supabase) return;
-    if (!form.full_name.trim() || !form.purok.trim()) {
-      setCompliance(null);
-      return;
-    }
+  // // Compliance check — look up purok member when name + purok are filled
+  // useEffect(() => {
+  //   if (!supabase) return;
+  //   if (!form.full_name.trim() || !form.purok.trim()) {
+  //     setCompliance(null);
+  //     return;
+  //   }
 
-    if (complianceTimer.current) clearTimeout(complianceTimer.current);
-    complianceTimer.current = setTimeout(async () => {
-      setCompliance((prev) => prev?.status === 'checking' ? prev : { status: 'checking', member: null, penalties: 0, missedCount: 0, message: '' });
+  //   if (complianceTimer.current) clearTimeout(complianceTimer.current);
+  //   complianceTimer.current = setTimeout(async () => {
+  //     setNotice('');
+  //     setCompliance((prev) => prev?.status === 'checking' ? prev : { status: 'checking', member: null, penalties: 0, missedCount: 0, message: '' });
 
-      const { data: members } = await supabase!
-        .from('purok_members')
-        .select('*')
-        .ilike('full_name', `%${form.full_name.trim()}%`)
-        .eq('purok', form.purok.trim())
-        .limit(1);
+  //     const { data, error: complianceError } = await supabase!
+  //       .rpc('check_purok_compliance', {
+  //         p_full_name: form.full_name.trim(),
+  //         p_purok_name: form.purok.trim(),
+  //       })
+  //       .single();
 
-      if (!members || members.length === 0) {
-        setCompliance({ status: 'not_found', member: null, penalties: 0, missedCount: 0, message: '' });
-        return;
-      }
+  //     if (complianceError) {
+  //       setCompliance(null);
+  //       setNotice('Purok compliance could not be checked right now. You may still submit your request.');
+  //       return;
+  //     }
 
-      const member = members[0] as PurokMember;
+  //     const result = data as ComplianceResult | null;
+  //     setCompliance({
+  //       status: result?.status ?? 'not_found',
+  //       member: null,
+  //       penalties: Number(result?.penalties ?? 0),
+  //       missedCount: Number(result?.missed_count ?? 0),
+  //       message: result?.message ?? '',
+  //     });
+  //   }, 800);
 
-      // Check for valid clearance
-      const { data: clearances } = await supabase!
-        .from('purok_clearances')
-        .select('*')
-        .eq('member_id', member.id)
-        .eq('status', 'active')
-        .limit(1);
-
-      if (clearances && clearances.length > 0) {
-        setCompliance({ status: 'clear', member, penalties: 0, missedCount: 0, message: '' });
-        return;
-      }
-
-      // Check for unpaid penalties
-      const { data: attendance } = await supabase!
-        .from('purok_attendance')
-        .select('*, purok_activities!inner(*)')
-        .eq('member_id', member.id)
-        .eq('attended', false)
-        .eq('penalty_paid', false);
-
-      const records = (attendance ?? []) as Array<Record<string, unknown> & { purok_activities: { title: string; activity_date: string; penalty_amount: number } }>;
-
-      if (records.length === 0) {
-        setCompliance({ status: 'clear', member, penalties: 0, missedCount: 0, message: '' });
-        return;
-      }
-
-      const totalPenalties = records.reduce((sum, r) => sum + Number(r.purok_activities.penalty_amount), 0);
-      setCompliance({
-        status: 'blocked',
-        member,
-        penalties: totalPenalties,
-        missedCount: records.length,
-        message: records.map((r) => `• ${r.purok_activities.title} — ₱${r.purok_activities.penalty_amount}`).join('\n'),
-      });
-    }, 800);
-
-    return () => { if (complianceTimer.current) clearTimeout(complianceTimer.current); };
-  }, [form.full_name, form.purok]);
+  //   return () => { if (complianceTimer.current) clearTimeout(complianceTimer.current); };
+  // }, [form.full_name, form.purok]);
 
   useEffect(() => {
     let active = true;
@@ -276,53 +269,53 @@ export default function DocumentRequestForm({ initialName, initialPurok }: Props
       {notice ? <div className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-800">{notice}</div> : null}
       {error ? <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-800">{error}</div> : null}
 
-      {/* Purok Compliance Banner */}
-      {compliance && compliance.status !== 'checking' ? (
-        compliance.status === 'clear' ? (
-          <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 grid h-6 w-6 place-items-center rounded-full bg-emerald-200 text-emerald-800">
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path d="m5 13 4 4L19 7" /></svg>
-              </span>
-              <div>
-                <p className="text-sm font-black text-emerald-900">Purok Compliance Verified</p>
-                <p className="mt-1 text-sm text-emerald-800">You are in good standing. You may proceed with your document request.</p>
-              </div>
-            </div>
-          </div>
-        ) : compliance.status === 'blocked' ? (
-          <div className="rounded-2xl border border-red-200 bg-red-50 p-4">
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 grid h-6 w-6 place-items-center rounded-full bg-red-200 text-red-800">
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path d="M6 6 18 18M18 6 6 18" /></svg>
-              </span>
-              <div className="min-w-0">
-                <p className="text-sm font-black text-red-900">Purok Clearance Required</p>
-                <p className="mt-1 text-sm text-red-800">You have <span className="font-bold">{compliance.missedCount} missed activit{compliance.missedCount > 1 ? 'ies' : 'y'}</span> with unpaid penalties totaling <span className="font-bold">₱{compliance.penalties}</span>.</p>
-                <pre className="mt-2 whitespace-pre-wrap text-sm text-red-700 font-bold">{compliance.message}</pre>
-                <Link to="/check-compliance" className="mt-3 inline-flex items-center gap-1 rounded-lg bg-red-700 px-4 py-2 text-sm font-bold text-white hover:bg-red-800">
-                  Pay Penalties at Check Compliance
-                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M13 7l5 5m0 0-5 5m5-5H6" /></svg>
-                </Link>
-              </div>
-            </div>
-          </div>
-        ) : compliance.status === 'not_found' ? (
-          <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-            <div className="flex items-start gap-3">
-              <span className="mt-0.5 grid h-6 w-6 place-items-center rounded-full bg-amber-200 text-amber-800">
-                <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path d="M12 9v2m0 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
-              </span>
-              <div>
-                <p className="text-sm font-black text-amber-900">Not Registered in Purok Records</p>
-                <p className="mt-1 text-sm text-amber-800">You are not yet registered in our purok records. Please contact your purok leader to register. You may still submit your request.</p>
-              </div>
-            </div>
-          </div>
-        ) : null
-      ) : compliance?.status === 'checking' ? (
-        <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm font-bold text-sky-800">Checking purok compliance...</div>
-      ) : null}
+      {/* {/ Purok Compliance Banner /} */}
+      {/* {compliance && compliance.status !== 'checking' ? ( */}
+      {/*   compliance.status === 'clear' ? ( */}
+      {/*     <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4"> */}
+      {/*       <div className="flex items-start gap-3"> */}
+      {/*         <span className="mt-0.5 grid h-6 w-6 place-items-center rounded-full bg-emerald-200 text-emerald-800"> */}
+      {/*           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path d="m5 13 4 4L19 7" /></svg> */}
+      {/*         </span> */}
+      {/*         <div> */}
+      {/*           <p className="text-sm font-black text-emerald-900">Purok Compliance Verified</p> */}
+      {/*           <p className="mt-1 text-sm text-emerald-800">You are in good standing. You may proceed with your document request.</p> */}
+      {/*         </div> */}
+      {/*       </div> */}
+      {/*     </div> */}
+      {/*   ) : compliance.status === 'blocked' ? ( */}
+      {/*     <div className="rounded-2xl border border-red-200 bg-red-50 p-4"> */}
+      {/*       <div className="flex items-start gap-3"> */}
+      {/*         <span className="mt-0.5 grid h-6 w-6 place-items-center rounded-full bg-red-200 text-red-800"> */}
+      {/*           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path d="M6 6 18 18M18 6 6 18" /></svg> */}
+      {/*         </span> */}
+      {/*         <div className="min-w-0"> */}
+      {/*           <p className="text-sm font-black text-red-900">Purok Clearance Required</p> */}
+      {/*           <p className="mt-1 text-sm text-red-800">You have <span className="font-bold">{compliance.missedCount} missed activit{compliance.missedCount > 1 ? 'ies' : 'y'}</span> with unpaid penalties totaling <span className="font-bold">₱{compliance.penalties}</span>.</p> */}
+      {/*           <pre className="mt-2 whitespace-pre-wrap text-sm text-red-700 font-bold">{compliance.message}</pre> */}
+      {/*           <Link to="/check-compliance" className="mt-3 inline-flex items-center gap-1 rounded-lg bg-red-700 px-4 py-2 text-sm font-bold text-white hover:bg-red-800"> */}
+      {/*             Pay Penalties at Check Compliance */}
+      {/*             <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M13 7l5 5m0 0-5 5m5-5H6" /></svg> */}
+      {/*           </Link> */}
+      {/*         </div> */}
+      {/*       </div> */}
+      {/*     </div> */}
+      {/*   ) : compliance.status === 'not_found' ? ( */}
+      {/*     <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4"> */}
+      {/*       <div className="flex items-start gap-3"> */}
+      {/*         <span className="mt-0.5 grid h-6 w-6 place-items-center rounded-full bg-amber-200 text-amber-800"> */}
+      {/*           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path d="M12 9v2m0 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg> */}
+      {/*         </span> */}
+      {/*         <div> */}
+      {/*           <p className="text-sm font-black text-amber-900">Not Registered in Purok Records</p> */}
+      {/*           <p className="mt-1 text-sm text-amber-800">You are not yet registered in our purok records. Please contact your purok leader to register. You may still submit your request.</p> */}
+      {/*         </div> */}
+      {/*       </div> */}
+      {/*     </div> */}
+      {/*   ) : null */}
+      {/* ) : compliance?.status === 'checking' ? ( */}
+      {/*   <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 text-sm font-bold text-sky-800">Checking purok compliance...</div> */}
+      {/* ) : null} */}
 
       {showSuccessModal ? (
         <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/60 px-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="request-success-title">
@@ -361,24 +354,54 @@ export default function DocumentRequestForm({ initialName, initialPurok }: Props
         <Field label="Contact Number" required><input id="contact_number" name="contact_number" autoComplete="tel" required type="tel" value={form.contact_number} onChange={(e) => setForm({ ...form, contact_number: e.target.value })} className="input" /></Field>
         <Field label="Address" required><input id="address" name="address" autoComplete="street-address" required value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className="input" /></Field>
         <Field label="Purok or Sitio">
-          <select
-            value={PUROK_OPTIONS.includes(form.purok) ? form.purok : 'Other'}
-            onChange={(e) => {
-              const val = e.target.value;
-              if (val === 'Other') {
-                setPurokCustom('');
-                setForm({ ...form, purok: '' });
-              } else {
-                setForm({ ...form, purok: val });
-                setPurokCustom('');
-              }
-            }}
-            className="input"
-          >
-            <option value="">Select purok...</option>
-            {PUROK_OPTIONS.map((p) => <option key={p} value={p}>{p}</option>)}
-          </select>
-          {!PUROK_OPTIONS.includes(form.purok) ? (
+          <div ref={purokDropdownRef} className="relative">
+            <button
+              type="button"
+              onClick={() => setPurokDropdownOpen((open) => !open)}
+              className="input flex w-full items-center justify-between text-left"
+              aria-haspopup="listbox"
+              aria-expanded={purokDropdownOpen}
+            >
+              <span className={form.purok ? 'text-slate-950' : 'text-slate-500'}>{form.purok || 'Select purok...'}</span>
+              <svg aria-hidden="true" className={`h-4 w-4 text-slate-500 transition-transform ${purokDropdownOpen ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
+                <path strokeLinecap="round" strokeLinejoin="round" d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+            {purokDropdownOpen ? (
+              <div className="absolute left-0 right-0 z-30 mt-2 max-h-60 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-1 shadow-xl" role="listbox">
+                {purokOptions.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setForm({ ...form, purok: p.name });
+                      setPurokCustom('');
+                      setPurokDropdownOpen(false);
+                    }}
+                    className={`block w-full rounded-xl px-3 py-3 text-left text-sm font-bold transition-colors hover:bg-sky-50 ${form.purok === p.name ? 'bg-sky-100 text-sky-900' : 'text-slate-800'}`}
+                    role="option"
+                    aria-selected={form.purok === p.name}
+                  >
+                    {p.name}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPurokCustom('');
+                    setForm({ ...form, purok: '' });
+                    setPurokDropdownOpen(false);
+                  }}
+                  className="block w-full rounded-xl px-3 py-3 text-left text-sm font-black text-sky-800 transition-colors hover:bg-sky-50"
+                  role="option"
+                  aria-selected={!purokOptions.some((o) => o.name === form.purok)}
+                >
+                  Type another purok or sitio
+                </button>
+              </div>
+            ) : null}
+          </div>
+          {!purokOptions.some((o) => o.name === form.purok) ? (
             <div className="mt-2">
               <input
                 value={form.purok}
@@ -440,7 +463,7 @@ export default function DocumentRequestForm({ initialName, initialPurok }: Props
       </Field>
 
       {requiresPayment ? (
-        <section className="grid gap-4 rounded-3xl border border-sky-200 bg-sky-50/40 p-5">
+        <section id="payment-section" className="grid gap-4 rounded-3xl border border-sky-200 bg-sky-50/40 p-5">
           <header className="grid gap-1">
             <p className="text-xs font-black uppercase tracking-[0.16em] text-[var(--civic-blue)]">Payment</p>
             <h2 className="font-serif text-2xl font-bold text-slate-950">Pay the document fee</h2>
@@ -457,6 +480,8 @@ export default function DocumentRequestForm({ initialName, initialPurok }: Props
               This document is currently free of charge. You can submit without a payment.
             </div>
           )}
+
+          {feeAmount > 0 ? <PaymentGuide /> : null}
 
           {feeAmount > 0 ? (
             <fieldset className="grid gap-3">
@@ -548,8 +573,8 @@ export default function DocumentRequestForm({ initialName, initialPurok }: Props
         </section>
       ) : null}
 
-      <button disabled={loading || compliance?.status === 'blocked'} type="submit" className="btn-primary w-full disabled:cursor-not-allowed disabled:bg-slate-400" title={compliance?.status === 'blocked' ? 'Settle unpaid penalties first' : undefined}>
-        {compliance?.status === 'blocked' ? 'Compliance Required' : loading ? 'Submitting...' : 'Submit Request'}
+      <button id="submit-request-btn" disabled={loading} type="submit" className="btn-primary w-full disabled:cursor-not-allowed disabled:bg-slate-400">
+        {loading ? 'Submitting...' : 'Submit Request'}
       </button>
     </form>
   );

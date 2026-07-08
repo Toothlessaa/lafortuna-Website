@@ -35,6 +35,7 @@ export type DocumentRequest = {
   fee_amount: number | null;
   payment_notes: string | null;
   payment_verified_at: string | null;
+  or_image_url: string | null;
 };
 
 export type DocumentFee = {
@@ -304,10 +305,19 @@ export type AgriculturalProduct = {
   updated_at: string;
 };
 
+export type Purok = {
+  id: number;
+  name: string;
+};
+
 export type PurokMember = {
   id: string;
+  first_name: string | null;
+  last_name: string | null;
+  middle_name: string | null;
   full_name: string;
-  purok: string;
+  purok_id: number | null;
+  puroks?: Purok | null;
   contact_number: string | null;
   is_active: boolean;
   created_at: string;
@@ -318,7 +328,8 @@ export type PurokActivity = {
   id: string;
   title: string;
   activity_type: 'meeting' | 'pahina';
-  purok: string;
+  purok_id: number | null;
+  puroks?: Purok | null;
   activity_date: string;
   time_start: string;
   time_end: string;

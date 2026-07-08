@@ -20,6 +20,7 @@ export const agricultureImagesBucket = 'agriculture-images';
 export const pestReportPhotosBucket = 'pest-report-photos';
 export const agricultureDocumentsBucket = 'agriculture-documents';
 export const penaltyPaymentsBucket = 'penalty-payments';
+export const orImagesBucket = 'or-images';
 
 export async function fetchDocumentFees(): Promise<DocumentFee[]> {
   if (!supabase) return [];

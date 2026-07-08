@@ -1,3 +1,4 @@
+/*
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AdminPageShell from '../components/AdminPageShell';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -18,7 +19,8 @@ type AttendanceWithJoins = {
   purok_members: {
     id: string;
     full_name: string;
-    purok: string;
+    purok_id: number | null;
+    puroks?: { name: string } | null;
     contact_number: string | null;
   };
   purok_activities: {
@@ -51,7 +53,7 @@ export default function PurokPayments() {
     setLoading(true);
     const { data, error: fetchError } = await supabase
       .from('purok_attendance')
-      .select('*, purok_members!inner(*), purok_activities!inner(*)')
+      .select('*, purok_members!inner(*, puroks(name)), purok_activities!inner(*)')
       .eq('attended', false)
       .eq('penalty_paid', false)
       .order('created_at', { ascending: false });
@@ -81,7 +83,7 @@ export default function PurokPayments() {
     return records.filter(
       (r) =>
         r.purok_members.full_name.toLowerCase().includes(q) ||
-        r.purok_members.purok.toLowerCase().includes(q),
+        (r.purok_members.puroks?.name ?? '').toLowerCase().includes(q),
     );
   }, [records, search]);
 
@@ -127,7 +129,7 @@ export default function PurokPayments() {
                   <tr key={record.id} className="border-b border-slate-100 transition-colors hover:bg-slate-50">
                     <td className="px-3 py-3">
                       <p className="font-bold text-slate-800">{record.purok_members.full_name}</p>
-                      <p className="text-xs text-slate-500">{record.purok_members.purok}</p>
+                      <p className="text-xs text-slate-500">{record.purok_members.puroks?.name ?? '—'}</p>
                     </td>
                     <td className="px-3 py-3">
                       <p className="font-semibold text-slate-800">{record.purok_activities.title}</p>
@@ -188,3 +190,4 @@ export default function PurokPayments() {
     </AdminPageShell>
   );
 }
+*/

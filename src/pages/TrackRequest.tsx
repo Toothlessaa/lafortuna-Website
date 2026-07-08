@@ -16,21 +16,15 @@ type TrackedRequest = {
   payment_status: PaymentStatus;
   payment_method: PaymentMethod | null;
   fee_amount: number | null;
-  payment_verified_at: string | null;
 };
 
 export default function TrackRequest() {
   const [request, setRequest] = useState<TrackedRequest | null>(null);
-  const [lastRequestId, setLastRequestId] = useState('');
-  const [lastContactNumber, setLastContactNumber] = useState('');
+  const [lastRequestId] = useState(() => localStorage.getItem('laf-last-request-id') ?? '');
+  const [lastContactNumber] = useState(() => localStorage.getItem('laf-last-contact-number') ?? '');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [live, setLive] = useState(false);
-
-  useEffect(() => {
-    setLastRequestId(localStorage.getItem('laf-last-request-id') ?? '');
-    setLastContactNumber(localStorage.getItem('laf-last-contact-number') ?? '');
-  }, []);
 
   async function handleTrack(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -43,12 +37,18 @@ export default function TrackRequest() {
     }
 
     const formData = new FormData(event.currentTarget);
-    const requestId = String(formData.get('request_id'));
-    const contactNumber = String(formData.get('contact_number'));
+    const requestId = String(formData.get('request_id')).trim();
+    const contactNumber = String(formData.get('contact_number')).trim();
+
+    if (!requestId && !contactNumber) {
+      setError('Enter your Tracking ID or contact number to check your request.');
+      return;
+    }
+
     setLoading(true);
-    const { data, error: trackError } = await supabase.rpc('track_document_request', {
-      p_request_id: requestId,
-      p_contact_number: contactNumber,
+    const { data, error: trackError } = await supabase.rpc('find_my_request', {
+      p_tracking_id: requestId,
+      p_phone: contactNumber,
     });
     setLoading(false);
 
@@ -59,20 +59,16 @@ export default function TrackRequest() {
 
     const result = Array.isArray(data) ? data[0] : null;
     if (!result) {
-      setError('No request found. Please check your Tracking ID and contact number.');
+      setError('No request found. Please check your Tracking ID or contact number.');
       return;
     }
 
     localStorage.setItem('laf-last-request-id', requestId);
     localStorage.setItem('laf-last-contact-number', contactNumber);
-    setLastRequestId(requestId);
-    setLastContactNumber(contactNumber);
     setRequest(result as TrackedRequest);
     setLive(true);
-    // Realtime subscription will be managed by the useEffect below
   }
 
-  // Real-time updates — refresh when admin updates request status
   useEffect(() => {
     const client = supabase;
     if (!client || !request) return;
@@ -82,9 +78,9 @@ export default function TrackRequest() {
       .on('postgres_changes',
         { event: 'UPDATE', schema: 'public', table: 'document_requests', filter: `id=eq.${request.id}` },
         async () => {
-          const { data } = await client.rpc('track_document_request', {
-            p_request_id: request.id,
-            p_contact_number: lastContactNumber || '',
+          const { data } = await client.rpc('find_my_request', {
+            p_tracking_id: request.id,
+            p_phone: lastContactNumber || '',
           });
           const result = Array.isArray(data) ? data[0] : null;
           if (result) setRequest(result as TrackedRequest);
@@ -97,7 +93,7 @@ export default function TrackRequest() {
 
   return (
     <section className="container-page py-8 sm:py-12">
-      <SectionHeader eyebrow="Tracker" title="Track Document Request" description="Enter your Tracking ID and contact number to check the latest status of your barangay document request." />
+      <SectionHeader eyebrow="Tracker" title="Track Document Request" description="Enter your Tracking ID or the contact number used in your request to check the latest status." />
       <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr] lg:items-start">
         <form onSubmit={handleTrack} className="card grid gap-4">
           {error ? <p className="rounded-lg bg-red-50 p-4 text-sm font-bold text-red-800">{error}</p> : null}
@@ -105,17 +101,18 @@ export default function TrackRequest() {
             <div className="rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm leading-6 text-sky-900">
               <p className="font-black">Last request saved on this device</p>
               <p className="mt-2 break-all font-mono text-xs">{lastRequestId}</p>
-              <p className="mt-3 font-bold">Your Tracking ID and contact number are already filled in below. Tap Check Status to see the latest update.</p>
+              <p className="mt-3 font-bold">Your last saved request is already filled in below. Tap Check Status to see the latest update.</p>
             </div>
           ) : null}
           <label className="grid gap-2 text-sm font-bold text-slate-800">
             <span>Tracking ID</span>
-            <input name="request_id" required defaultValue={lastRequestId} placeholder="Paste your tracking ID" className="input" />
+            <input name="request_id" defaultValue={lastRequestId} placeholder="Paste your tracking ID" className="input" />
           </label>
           <label className="grid gap-2 text-sm font-bold text-slate-800">
             <span>Contact Number</span>
-            <input name="contact_number" required type="tel" defaultValue={lastContactNumber} placeholder="Contact number used in request" className="input" />
+            <input name="contact_number" type="tel" defaultValue={lastContactNumber} placeholder="Contact number used in request" className="input" />
           </label>
+          <p className="text-sm leading-6 text-slate-600">You only need one field, but using both is okay.</p>
           <button type="submit" disabled={loading} className="btn-primary disabled:bg-slate-400">{loading ? 'Checking...' : 'Check Status'}</button>
         </form>
 
@@ -169,6 +166,7 @@ export default function TrackRequest() {
                       ) : null}
                     </div>
                   ) : null}
+                  
                 </div>
               </div>
               <StatusTimeline request={request as never} />

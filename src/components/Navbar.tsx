@@ -30,18 +30,6 @@ const navGroups = [
       { to: '/projects', label: 'Projects' },
     ],
   },
-  {
-    label: 'Agriculture',
-    links: [
-      { to: '/agriculture', label: 'Overview' },
-      { to: '/agriculture/crop-center', label: 'Crop Information' },
-      { to: '/agriculture/pest-database', label: 'Pest & Disease DB' },
-      { to: '/agriculture/planting-calendar', label: 'Planting Calendar' },
-      { to: '/agriculture/success-stories', label: 'Success Stories' },
-      { to: '/agriculture/downloads', label: 'Downloads' },
-      { to: '/agriculture/report-incident', label: 'Report Incident' },
-    ],
-  },
 ];
 
 export default function Navbar() {
@@ -117,6 +105,7 @@ export default function Navbar() {
               />
             ))}
 
+            <DesktopNavLink to="/agriculture" label="Agriculture" onClick={closeMenus} />
             <DesktopNavLink to="/emergency" label="Emergency" onClick={closeMenus} />
             <DesktopNavLink to="/contact" label="Contact" onClick={closeMenus} />
 

@@ -1,3 +1,4 @@
+/*
 import { useCallback, useEffect, useState } from 'react';
 import AdminPageShell from '../components/AdminPageShell';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -31,7 +32,7 @@ export default function PurokClearances() {
     setError('');
 
     const [membersRes, clearancesRes, unpaidRes] = await Promise.all([
-      supabase.from('purok_members').select('*').eq('is_active', true).limit(200),
+      supabase.from('purok_members').select('*, puroks(name)').eq('is_active', true).limit(200),
       supabase.from('purok_clearances').select('*, purok_members(*)').eq('status', 'active').limit(200),
       supabase.from('purok_attendance').select('member_id').eq('attended', false).eq('penalty_paid', false),
     ]);
@@ -132,7 +133,7 @@ export default function PurokClearances() {
                 <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--border-line)] bg-[var(--surface-subtle)] p-4">
                   <div>
                     <p className="font-bold text-slate-950">{m.full_name}</p>
-                    <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em] text-sky-800 ring-1 ring-sky-200">{m.purok}</span>
+                    <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.14em] text-sky-800 ring-1 ring-sky-200">{m.puroks?.name ?? '—'}</span>
                   </div>
                   <button
                     type="button"
@@ -165,7 +166,7 @@ export default function PurokClearances() {
                     <div className="grid gap-2 sm:grid-cols-2 sm:gap-4">
                       <div>
                         <p className="font-bold text-slate-950">{member?.full_name ?? 'Unknown'}</p>
-                        <p className="text-xs text-slate-500">{member?.purok}</p>
+                        <p className="text-xs text-slate-500">{member?.puroks?.name ?? '—'}</p>
                       </div>
                       <div className="grid gap-1 text-sm sm:text-right">
                         <p><span className="font-black text-slate-700">No.</span> <span className="font-mono text-xs">{c.clearance_number}</span></p>
@@ -195,3 +196,4 @@ export default function PurokClearances() {
     </AdminPageShell>
   );
 }
+*/

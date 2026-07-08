@@ -3,7 +3,7 @@ import AdminPageShell from '../components/AdminPageShell';
 import ConfirmDialog from '../components/ConfirmDialog';
 import LoadingSpinner from '../components/LoadingSpinner';
 import StatusBadge from '../components/StatusBadge';
-import { supabase } from '../lib/supabaseClient';
+import { orImagesBucket, supabase } from '../lib/supabaseClient';
 import { useRealtime } from '../lib/useRealtime';
 import { PAYMENT_METHODS } from '../data';
 import type { DocumentRequest, PaymentMethod, PaymentStatus, RequestStatus } from '../types';
@@ -37,8 +37,13 @@ export default function AdminDashboard() {
   const [proofTarget, setProofTarget] = useState<DocumentRequest | null>(null);
   const [proofUrl, setProofUrl] = useState<string | null>(null);
   const [proofLoading, setProofLoading] = useState(false);
+  const [validIdTarget, setValidIdTarget] = useState<DocumentRequest | null>(null);
+  const [validIdUrl, setValidIdUrl] = useState<string | null>(null);
+  const [validIdLoading, setValidIdLoading] = useState(false);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
   const [rejectTarget, setRejectTarget] = useState<RejectTarget | null>(null);
+  const [releaseTarget, setReleaseTarget] = useState<DocumentRequest | null>(null);
+  const [releaseUploading, setReleaseUploading] = useState(false);
   const [filter, setFilter] = useState<FilterValue>('all');
 
   useEffect(() => {
@@ -55,6 +60,24 @@ export default function AdminDashboard() {
     setRequests((data ?? []) as DocumentRequest[]);
     setSelectedRequestIds((ids) => ids.filter((id) => (data ?? []).some((request) => request.id === id)));
     setLoading(false);
+  }
+
+  async function openValidId(request: DocumentRequest) {
+    if (!request.valid_id_url) return;
+    setValidIdTarget(request);
+    if (request.valid_id_url.startsWith('http')) {
+      setValidIdUrl(request.valid_id_url);
+      return;
+    }
+    setValidIdLoading(true);
+    const { data, error: signedUrlError } = await supabase!.storage.from('valid-ids').createSignedUrl(request.valid_id_url, 600);
+    setValidIdLoading(false);
+    if (signedUrlError) {
+      setError(signedUrlError.message);
+      return;
+    }
+    if (!data) return;
+    setValidIdUrl(data.signedUrl);
   }
 
   async function openProof(request: DocumentRequest) {
@@ -78,6 +101,11 @@ export default function AdminDashboard() {
   function closeProof() {
     setProofTarget(null);
     setProofUrl(null);
+  }
+
+  function closeValidId() {
+    setValidIdTarget(null);
+    setValidIdUrl(null);
   }
 
   function isStatusLocked(request: DocumentRequest): { locked: boolean; reason?: string } {
@@ -158,6 +186,43 @@ export default function AdminDashboard() {
     setRequests((items) => items.map((item) => (item.id === id ? { ...item, payment_status: 'rejected', payment_notes: reason } : item)));
     setRejectTarget(null);
     setNotice('Payment rejected. The resident can resubmit with a new proof.');
+  }
+
+  async function confirmRelease(request: DocumentRequest) {
+    if (!supabase || !releaseTarget) return;
+    setReleaseUploading(true);
+    setError('');
+
+    const fileInput = document.getElementById('or-upload') as HTMLInputElement;
+    const file = fileInput?.files?.[0];
+
+    let orImageUrl: string | null = null;
+
+    if (file) {
+      const ext = file.name.split('.').pop() ?? 'jpg';
+      const filePath = `or-${releaseTarget.id}-${Date.now()}.${ext}`;
+
+      const { error: uploadError } = await supabase.storage.from(orImagesBucket).upload(filePath, file);
+      if (uploadError) { setError(uploadError.message); setReleaseUploading(false); return; }
+
+      const { data: publicUrlData } = supabase.storage.from(orImagesBucket).getPublicUrl(filePath);
+      orImageUrl = publicUrlData.publicUrl;
+    }
+
+    const { error: updateError } = await supabase
+      .from('document_requests')
+      .update({ status: 'Released', ...(orImageUrl ? { or_image_url: orImageUrl } : {}) })
+      .eq('id', releaseTarget.id);
+    setReleaseUploading(false);
+    if (updateError) { setError(updateError.message); return; }
+
+    setRequests((items) =>
+      items.map((item) =>
+        item.id === releaseTarget.id ? { ...item, status: 'Released', ...(orImageUrl ? { or_image_url: orImageUrl } : {}) } : item,
+      ),
+    );
+    setReleaseTarget(null);
+    setNotice(orImageUrl ? 'Document released successfully with OR.' : 'Document released successfully.');
   }
 
   async function deleteRequest() {
@@ -293,9 +358,11 @@ export default function AdminDashboard() {
                 onToggleSelect={() => toggleRequestSelection(request.id)}
                 lockState={isStatusLocked(request)}
                 onUpdateStatus={(status) => updateRequestStatus(request.id, status)}
+                onRelease={() => setReleaseTarget(request)}
                 onConfirmPayment={() => confirmPayment(request)}
                 onRejectPayment={() => setRejectTarget({ request, reason: '' })}
                 onViewProof={() => openProof(request)}
+                onViewValidId={() => openValidId(request)}
                 onDelete={() => setRequestToDelete(request)}
                 actionLoading={actionLoadingId === request.id}
               />
@@ -356,12 +423,48 @@ export default function AdminDashboard() {
         </div>
       ) : null}
 
+      {releaseTarget ? (
+        <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/60 px-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="release-title">
+          <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <h2 id="release-title" className="font-serif text-2xl font-bold text-slate-950">Release Document</h2>
+            <p className="mt-3 text-sm leading-6 text-slate-600">
+              Optionally upload the Official Receipt (OR) image for <span className="font-bold">{releaseTarget.full_name}</span>.
+              This will be visible to them on the tracking page. You can release without an OR for now.
+            </p>
+            <label className="mt-5 grid gap-2 text-sm font-bold text-slate-800">
+              <span>OR Image (JPEG, PNG, or WebP) — optional</span>
+              <input id="or-upload" type="file" accept="image/jpeg,image/png,image/webp" className="input py-2 text-sm" />
+            </label>
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <button type="button" onClick={() => setReleaseTarget(null)} className="btn-secondary">Cancel</button>
+              <button
+                type="button"
+                disabled={releaseUploading}
+                onClick={() => confirmRelease(releaseTarget)}
+                className="inline-flex min-h-11 items-center justify-center rounded-lg bg-emerald-700 px-5 py-3 text-sm font-bold text-white transition-colors duration-200 hover:bg-emerald-800 disabled:cursor-not-allowed disabled:bg-slate-400"
+              >
+                {releaseUploading ? 'Uploading...' : 'Release Document'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       {proofTarget ? (
         <ProofViewer
           request={proofTarget}
           proofUrl={proofUrl}
           loading={proofLoading}
           onClose={closeProof}
+        />
+      ) : null}
+
+      {validIdTarget ? (
+        <ValidIdViewer
+          request={validIdTarget}
+          validIdUrl={validIdUrl}
+          loading={validIdLoading}
+          onClose={closeValidId}
         />
       ) : null}
     </AdminPageShell>
@@ -375,9 +478,11 @@ type RequestCardProps = {
   actionLoading: boolean;
   onToggleSelect: () => void;
   onUpdateStatus: (status: RequestStatus) => void;
+  onRelease: () => void;
   onConfirmPayment: () => void;
   onRejectPayment: () => void;
   onViewProof: () => void;
+  onViewValidId: () => void;
   onDelete: () => void;
 };
 
@@ -388,9 +493,11 @@ function RequestCard({
   actionLoading,
   onToggleSelect,
   onUpdateStatus,
+  onRelease,
   onConfirmPayment,
   onRejectPayment,
   onViewProof,
+  onViewValidId,
   onDelete,
 }: RequestCardProps) {
   const hasPayment = request.payment_status !== 'not_applicable';
@@ -416,6 +523,7 @@ function RequestCard({
             <div>
               <p className="text-base font-black text-slate-950 sm:text-lg">{request.full_name}</p>
               <p className="text-sm text-slate-600">{request.contact_number}{request.email ? ` · ${request.email}` : ''}</p>
+              <p className="mt-0.5 text-[11px] font-mono text-slate-400" title={request.id}>ID: {request.id.slice(0, 8)}…</p>
             </div>
           </div>
           <div className="text-right">
@@ -436,7 +544,7 @@ function RequestCard({
               {request.valid_id_url ? (
                 <button
                   type="button"
-                  onClick={() => window.open(`/admin/dashboard#view-id-${request.id}`, '_self')}
+                  onClick={onViewValidId}
                   className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-black text-[var(--civic-blue)] transition-colors duration-200 hover:bg-sky-50"
                 >
                   <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
@@ -545,7 +653,11 @@ function RequestCard({
               <select
                 value={request.status}
                 disabled={lockState.locked}
-                onChange={(e) => onUpdateStatus(e.target.value as RequestStatus)}
+                onChange={(e) => {
+                  const val = e.target.value as RequestStatus;
+                  if (val === 'Released') { onRelease(); return; }
+                  onUpdateStatus(val);
+                }}
                 title={lockState.reason}
                 aria-describedby={lockState.locked ? `lock-${request.id}` : undefined}
                 className="input min-h-11 w-full min-w-[200px] py-2 text-sm normal-case tracking-normal disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
@@ -656,6 +768,63 @@ function ProofViewer({ request, proofUrl, loading, onClose }: ProofViewerProps) 
             />
           ) : (
             <div className="grid h-full place-items-center text-sm text-slate-600">No proof to display.</div>
+          )}
+        </div>
+      </aside>
+    </>
+  );
+}
+
+type ValidIdViewerProps = {
+  request: DocumentRequest;
+  validIdUrl: string | null;
+  loading: boolean;
+  onClose: () => void;
+};
+
+function ValidIdViewer({ request, validIdUrl, loading, onClose }: ValidIdViewerProps) {
+  return (
+    <>
+      <div
+        className="fixed inset-0 z-[80] bg-slate-950/60 backdrop-blur-sm motion-reduce:backdrop-blur-0 lg:hidden"
+        onClick={onClose}
+        aria-hidden="true"
+      />
+      <aside
+        className="fixed inset-y-0 right-0 z-[90] flex w-full max-w-full flex-col overflow-hidden border-l border-slate-200 bg-white shadow-2xl transition-transform duration-300 motion-reduce:transition-none sm:max-w-md lg:max-w-lg"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="valid-id-viewer-title"
+      >
+        <header className="flex items-center justify-between border-b border-slate-200 bg-white p-4">
+          <div>
+            <p className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-500">Valid ID</p>
+            <h2 id="valid-id-viewer-title" className="mt-1 font-serif text-xl font-bold text-slate-950">{request.full_name}</h2>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close"
+            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 transition-colors duration-200 hover:bg-slate-50"
+          >
+            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+              <path d="M18 6 6 18M6 6l12 12" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+            Close
+          </button>
+        </header>
+
+        <div className="flex-1 overflow-auto bg-slate-100 p-4">
+          {loading ? (
+            <div className="grid h-full place-items-center text-sm text-slate-600">Loading valid ID...</div>
+          ) : validIdUrl ? (
+            <img
+              src={validIdUrl}
+              alt={`Valid ID from ${request.full_name}`}
+              className="mx-auto max-h-full w-auto rounded-2xl bg-white object-contain shadow-md ring-1 ring-slate-200"
+            />
+          ) : (
+            <div className="grid h-full place-items-center text-sm text-slate-600">No valid ID to display.</div>
           )}
         </div>
       </aside>

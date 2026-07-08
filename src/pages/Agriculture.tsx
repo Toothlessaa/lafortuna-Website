@@ -1,45 +1,88 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { FormEvent, useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
 import AgricultureBot from '../components/AgricultureBot';
 import LoadingSpinner from '../components/LoadingSpinner';
-import { supabase } from '../lib/supabaseClient';
-import type { AgriculturalAlert, AgriculturalPost, AgriculturalProduct, CropInfo, DistributionProgram, PlantingCalendarEntry, SuccessStory } from '../types';
+import { pestReportPhotosBucket, supabase } from '../lib/supabaseClient';
+import type { AgDocument, AgriculturalAlert, AgriculturalPost, AgriculturalProduct, DiseaseEntry, DistributionProgram, SuccessStory } from '../types';
 
-const months = ['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const currentMonth = new Date().getMonth() + 1;
+const severityOptions = ['Mild', 'Moderate', 'Severe', 'Critical'] as const;
+
+type HeroIconName = 'programs' | 'farmers' | 'requests' | 'stories' | 'pest' | 'news' | 'resources' | 'equipment' | 'weather' | 'health' | 'fertilizer' | 'livestock';
+
+const iconPaths: Record<HeroIconName, string> = {
+  programs: 'M4 7h16M4 12h16M4 17h10M6 4h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
+  farmers: 'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m12-10a4 4 0 1 0-8 0m12 10v-2a3 3 0 0 0-2-2.83M18 7a3 3 0 1 0-2.83-4',
+  requests: 'M12 3v18m7-14H8.5a3.5 3.5 0 1 0 0 7H15.5a3.5 3.5 0 1 1 0 7H5',
+  stories: 'M4 19.5V5a2 2 0 0 1 2-2h11a3 3 0 0 1 3 3v13.5M4 19.5A2.5 2.5 0 0 1 6.5 17H20M4 19.5A2.5 2.5 0 0 0 6.5 22H20',
+  pest: 'M12 9v3m0 4h.01M4.93 19.07a10 10 0 1 1 14.14 0 10 10 0 0 1-14.14 0Z',
+  news: 'M5 5h14v14H5V5Zm3 4h8M8 13h8M8 17h5',
+  resources: 'M12 6.5A3.5 3.5 0 0 0 8.5 3H4v15h4.5A3.5 3.5 0 0 1 12 21m0-14.5A3.5 3.5 0 0 1 15.5 3H20v15h-4.5A3.5 3.5 0 0 0 12 21',
+  equipment: 'M3 17h3m13 0h2M7 17a3 3 0 1 0 6 0M4 17V9h4l3 4h4l2 4M13 17h4M8 9V6h5v7',
+  weather: 'M12 3v2m6.36.64-1.41 1.41M21 12h-2M17.66 17.66l-1.41-1.41M12 19v2M6.34 17.66l1.41-1.41M3 12h2M6.34 6.34l1.41 1.41M15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z',
+  health: 'M12 21s-7-4.35-7-10a4 4 0 0 1 7-2.65A4 4 0 0 1 19 10c0 5.65-7 11-7 11Zm0-10v4m-2-2h4',
+  fertilizer: 'M9 3h6v4l4 7a5 5 0 0 1-4.32 7.5H9.32A5 5 0 0 1 5 14l4-7V3Zm0 4h6',
+  livestock: 'M5 10V7a4 4 0 0 1 8 0v3m-8 0h12l2 4v5H3v-5l2-4Zm5 9v-4m4 4v-4',
+};
+
+function AgricultureIcon({ name, className = 'h-5 w-5' }: { name: HeroIconName; className?: string }) {
+  return (
+    <svg aria-hidden="true" className={className} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d={iconPaths[name]} />
+    </svg>
+  );
+}
+
+function formatFileSize(bytes: number | null): string {
+  if (!bytes) return 'File';
+  if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(1)} MB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${bytes} B`;
+}
 
 export default function Agriculture() {
   const [posts, setPosts] = useState<AgriculturalPost[]>([]);
-  const [crops, setCrops] = useState<CropInfo[]>([]);
-  const [calendar, setCalendar] = useState<PlantingCalendarEntry[]>([]);
   const [stories, setStories] = useState<SuccessStory[]>([]);
   const [programs, setPrograms] = useState<DistributionProgram[]>([]);
   const [alerts, setAlerts] = useState<AgriculturalAlert[]>([]);
   const [products, setProducts] = useState<AgriculturalProduct[]>([]);
+  const [diseases, setDiseases] = useState<DiseaseEntry[]>([]);
+  const [documents, setDocuments] = useState<AgDocument[]>([]);
+  const [farmersCount, setFarmersCount] = useState(0);
+  const [pestReportsCount, setPestReportsCount] = useState(0);
   const [selectedProduct, setSelectedProduct] = useState<AgriculturalProduct | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedPost, setSelectedPost] = useState<AgriculturalPost | null>(null);
   const [selectedStory, setSelectedStory] = useState<SuccessStory | null>(null);
+  const [reportLoading, setReportLoading] = useState(false);
+  const [reportError, setReportError] = useState('');
+  const [reportSuccess, setReportSuccess] = useState(false);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoFileName, setPhotoFileName] = useState('');
+  const [downloading, setDownloading] = useState<string | null>(null);
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
     async function loadAll() {
-      const [postsRes, cropsRes, calRes, storiesRes, progsRes, alertsRes, prodsRes] = await Promise.all([
+      const [postsRes, storiesRes, progsRes, alertsRes, prodsRes, diseasesRes, docsRes, farmersRes, pestReportsRes] = await Promise.all([
         supabase!.from('agricultural_posts').select('*').order('created_at', { ascending: false }).limit(6),
-        supabase!.from('crop_information').select('*').order('crop'),
-        supabase!.from('planting_calendar').select('*').order('sort_order'),
         supabase!.from('success_stories').select('*').eq('is_featured', true).order('created_at', { ascending: false }).limit(3),
         supabase!.from('distribution_programs').select('*').in('status', ['Upcoming', 'Ongoing']).order('start_date').limit(5),
         supabase!.from('agricultural_alerts').select('*').gt('expires_at', new Date().toISOString()).or(`expires_at.is.null`).order('created_at', { ascending: false }).limit(5),
         supabase!.from('agricultural_products').select('*').eq('is_featured', true).limit(6),
+        supabase!.from('disease_knowledge_base').select('*').order('name', { ascending: true }).limit(6),
+        supabase!.from('agricultural_documents').select('*').order('created_at', { ascending: false }).limit(5),
+        supabase!.from('farmers').select('*', { count: 'exact', head: true }),
+        supabase!.from('pest_reports').select('*', { count: 'exact', head: true }),
       ]);
       if (postsRes.data) setPosts(postsRes.data as AgriculturalPost[]);
-      if (cropsRes.data) setCrops(cropsRes.data as CropInfo[]);
-      if (calRes.data) setCalendar(calRes.data as PlantingCalendarEntry[]);
       if (storiesRes.data) setStories(storiesRes.data as SuccessStory[]);
       if (progsRes.data) setPrograms(progsRes.data as DistributionProgram[]);
       if (alertsRes.data) setAlerts(alertsRes.data as AgriculturalAlert[]);
       if (prodsRes.data) setProducts(prodsRes.data as AgriculturalProduct[]);
+      if (diseasesRes.data) setDiseases(diseasesRes.data as DiseaseEntry[]);
+      if (docsRes.data) setDocuments(docsRes.data as AgDocument[]);
+      setFarmersCount(farmersRes.count ?? 0);
+      setPestReportsCount(pestReportsRes.count ?? 0);
       setLoading(false);
     }
     void loadAll();
@@ -49,63 +92,280 @@ export default function Agriculture() {
     if (selectedPost || selectedStory || selectedProduct) document.body.style.overflow = 'hidden';
     else document.body.style.overflow = '';
     return () => { document.body.style.overflow = ''; };
-  }, [selectedPost, selectedStory]);
+  }, [selectedPost, selectedStory, selectedProduct]);
 
-  const thisMonthActivities = calendar.filter((e) => e.month_start <= currentMonth && e.month_end >= currentMonth);
-  const catColors: Record<string, string> = { Rice: 'amber', Corn: 'yellow', Vegetables: 'green', Fruits: 'orange', Livestock: 'sky' };
+  async function handleDownload(doc: AgDocument) {
+    if (doc.file_url === '#') return;
+    setDownloading(doc.id);
+    if (supabase) {
+      await supabase.from('agricultural_documents').update({ download_count: (doc.download_count ?? 0) + 1 }).eq('id', doc.id);
+    }
+    setDocuments((prev) => prev.map((d) => (d.id === doc.id ? { ...d, download_count: (d.download_count ?? 0) + 1 } : d)));
+    window.open(doc.file_url, '_blank', 'noopener');
+    setDownloading(null);
+  }
+
+  async function handleReportSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase) { setReportError('System is not configured yet.'); return; }
+    setReportLoading(true);
+    setReportError('');
+    setReportSuccess(false);
+
+    const form = event.currentTarget;
+    const fd = new FormData(form);
+    let photo_url: string | null = null;
+
+    if (photoFile) {
+      const safeName = photoFile.name.replace(/[^a-zA-Z0-9._-]/g, '-');
+      const filePath = `${Date.now()}-${safeName}`;
+      const { error: uploadError } = await supabase.storage.from(pestReportPhotosBucket).upload(filePath, photoFile, { upsert: false });
+      if (uploadError) { setReportError(`Photo upload failed: ${uploadError.message}`); setReportLoading(false); return; }
+      const { data: publicUrl } = supabase.storage.from(pestReportPhotosBucket).getPublicUrl(filePath);
+      photo_url = publicUrl.publicUrl;
+    }
+
+    const payload = {
+      reporter_name: String(fd.get('reporter_name')),
+      contact_number: String(fd.get('contact_number') || '') || null,
+      farm_location: String(fd.get('farm_location')),
+      crop_affected: String(fd.get('crop_affected')),
+      pest_name: String(fd.get('pest_name')),
+      severity: String(fd.get('severity')),
+      area_affected_hectares: fd.get('area_affected_hectares') ? Number(fd.get('area_affected_hectares')) : null,
+      description: String(fd.get('description')),
+      photo_url,
+      status: 'Reported',
+    };
+
+    const { error: insertError } = await supabase.from('pest_reports').insert(payload);
+    if (insertError) { setReportError(insertError.message); setReportLoading(false); return; }
+
+    setReportSuccess(true);
+    setReportLoading(false);
+    setPhotoFile(null);
+    setPhotoFileName('');
+    form.reset();
+  }
+
+  const heroStats = [
+    { label: 'Active Programs', value: programs.length, icon: 'programs' as const },
+    { label: 'Registered Farmers', value: farmersCount, icon: 'farmers' as const },
+    { label: 'Crop Assistance Requests', value: pestReportsCount, icon: 'requests' as const },
+    { label: 'Success Stories', value: stories.length, icon: 'stories' as const },
+  ];
+
+  const quickServices = [
+    { label: 'Agricultural Programs', description: 'View ongoing assistance and support programs.', href: '#programs', icon: 'programs' as const },
+    { label: 'Pest & Disease Reporting', description: 'Report crop, livestock, or field health concerns.', href: '#report-incident', icon: 'pest' as const },
+    { label: 'Subsidies & Assistance', description: 'Check program availability and farmer support.', href: '#programs', icon: 'requests' as const },
+    { label: 'Agriculture News', description: 'Read advisories and official updates.', href: '#news', icon: 'news' as const },
+    { label: 'Farming Resources', description: 'Open available forms and agriculture documents.', href: '#downloads', icon: 'resources' as const },
+    { label: 'Equipment Support', description: 'Coordinate equipment and field support inquiries.', href: '#contact-mao', icon: 'equipment' as const },
+  ];
+
+  const containerVariants = {
+    hidden: {},
+    visible: {
+      transition: { staggerChildren: 0.12, delayChildren: 0.2 },
+    },
+  };
+
+  const itemVariants = {
+    hidden: { opacity: 0, y: 28 },
+    visible: {
+      opacity: 1,
+      y: 0,
+      transition: { duration: 0.6, ease: [0.25, 0.46, 0.45, 0.94] as const },
+    },
+  };
 
   return (
     <section>
       {/* Hero */}
-      <div className="bg-gradient-to-br from-emerald-800 via-emerald-700 to-green-600 pb-16 pt-12 text-white sm:pb-20 sm:pt-20">
-        <div className="container-page">
-          <p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-200">Barangay La Fortuna</p>
-          <h1 className="mt-4 font-serif text-4xl font-bold leading-tight sm:text-5xl">Agriculture & Farmers Services</h1>
-          <p className="mt-4 max-w-2xl text-lg leading-7 text-emerald-100">Your complete guide to farming, livestock, fisheries, and agricultural programs in Barangay La Fortuna.</p>
+      <div className="relative min-h-[calc(100vh-5rem)] overflow-hidden">
+        {/* Full bg.png background */}
+        <div className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: 'url(/bg.png)' }} />
+        <div className="absolute inset-0 bg-gradient-to-r from-[#06140D] via-[#06140D]/75 to-[#06140D]/20" />
+        <div className="absolute left-[-8rem] top-24 h-72 w-72 rounded-full bg-[#D4AF37]/10 blur-3xl" />
+        <div className="absolute bottom-[-10rem] right-[-6rem] h-96 w-96 rounded-full bg-emerald-500/10 blur-3xl" />
 
-          {/* Quick Action Buttons */}
-          <div className="mt-8 flex flex-wrap gap-3">
-            <Link to="/agriculture/crop-center" className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-5 py-3 text-sm font-black backdrop-blur-sm transition-colors duration-200 hover:bg-white/25">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M3 3h18v18H3V3Zm4 4h10v2H7V7Zm0 4h10v2H7v-2Zm0 4h7v2H7v-2Z" /></svg>
-              Crop Info
-            </Link>
-            <Link to="/agriculture/planting-calendar" className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-5 py-3 text-sm font-black backdrop-blur-sm transition-colors duration-200 hover:bg-white/25">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z" /></svg>
-              Planting Calendar
-            </Link>
-            <Link to="/agriculture/pest-database" className="inline-flex items-center gap-2 rounded-xl bg-white/15 px-5 py-3 text-sm font-black backdrop-blur-sm transition-colors duration-200 hover:bg-white/25">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M12 9v2m0 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
-              Pest Database
-            </Link>
-            <Link to="/agriculture/report-incident" className="inline-flex items-center gap-2 rounded-xl bg-red-500/30 px-5 py-3 text-sm font-black backdrop-blur-sm transition-colors duration-200 hover:bg-red-500/40">
-              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M12 8v4m0 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
-              Report Pest/Disease
-            </Link>
+        <div className="relative z-10 grid min-h-[calc(100vh-5rem)] lg:grid-cols-[1.1fr_0.9fr]">
+          {/* Left: content */}
+          <div className="flex items-center px-6 py-16 sm:px-10 lg:px-16 xl:px-24">
+            <motion.div variants={containerVariants} initial="hidden" animate="visible" className="w-full max-w-3xl">
+              <motion.div variants={itemVariants} className="inline-flex items-center gap-2 rounded-full border border-[#D4AF37]/30 bg-[#D4AF37]/10 px-4 py-1.5 text-xs font-black uppercase tracking-[0.2em] text-[#D4AF37] backdrop-blur-sm">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#D4AF37]" />
+                Barangay La Fortuna Agriculture Portal
+              </motion.div>
+
+              <motion.h1 variants={itemVariants} className="mt-8 font-serif text-5xl font-bold leading-[0.95] tracking-tight text-white sm:text-6xl lg:text-7xl">
+                Empowering Farmers.<br />
+                Growing Communities.<br />
+                Building Sustainable Agriculture.
+              </motion.h1>
+
+              <motion.p variants={itemVariants} className="mt-6 max-w-2xl text-lg leading-8 text-emerald-50/80 sm:text-xl">
+                Access government programs, farming assistance, crop protection guides, subsidies, agricultural news, and farmer services — all in one platform.
+              </motion.p>
+
+              <motion.div variants={itemVariants} className="mt-8 flex flex-col gap-3 sm:flex-row">
+                <a href="#programs" className="inline-flex min-h-12 items-center justify-center rounded-2xl bg-[#D4AF37] px-7 py-3 text-sm font-black text-[#06140D] shadow-xl shadow-[#D4AF37]/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-yellow-300">
+                  Explore Programs
+                </a>
+                <a href="#report-incident" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-7 py-3 text-sm font-black text-white backdrop-blur transition-all duration-200 hover:-translate-y-0.5 hover:bg-white/20">
+                  <AgricultureIcon name="pest" />
+                  Report Crop Disease
+                </a>
+              </motion.div>
+
+              <motion.div variants={itemVariants} className="mt-10 grid gap-3 sm:grid-cols-3">
+                {heroStats.slice(0, 3).map((stat) => (
+                  <div key={stat.label} className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur-sm transition-all duration-200 hover:bg-white/10">
+                    <p className="font-serif text-3xl font-bold text-[#D4AF37]">{stat.value}</p>
+                    <p className="mt-1 text-xs font-black uppercase tracking-wide text-emerald-200/70">{stat.label}</p>
+                  </div>
+                ))}
+              </motion.div>
+            </motion.div>
+          </div>
+
+          {/* Right: decorative overlay */}
+          <div className="relative hidden lg:block">
+            <div className="absolute left-0 top-1/3 h-px w-24 bg-gradient-to-r from-[#D4AF37] to-transparent" />
+
+            <motion.div
+              initial={{ opacity: 0, x: 30 }}
+              animate={{ opacity: 1, x: 0 }}
+              transition={{ duration: 0.7, delay: 0.9, ease: [0.25, 0.46, 0.45, 0.94] }}
+              className="absolute bottom-16 left-8 right-8 rounded-2xl border border-white/20 bg-white/10 p-4 backdrop-blur-xl shadow-2xl"
+            >
+              <div className="flex items-center gap-3">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/10 text-yellow-200">
+                  <AgricultureIcon name="weather" />
+                </span>
+                <div>
+                  <p className="text-xs font-black uppercase tracking-wide text-emerald-200/80">Live Weather</p>
+                  <p className="font-serif text-2xl font-bold text-white">29°C</p>
+                </div>
+              </div>
+              <p className="mt-2 text-xs font-bold text-[#D4AF37]/80">Good field inspection window</p>
+            </motion.div>
           </div>
         </div>
       </div>
 
       <div className="container-page py-8 sm:py-12">
-        {/* Stats + Alerts Row */}
-        <div className="mb-10 grid gap-4 sm:grid-cols-4">
-          <div className="card text-center">
-            <p className="text-xs font-black uppercase tracking-[0.16em] text-emerald-700">Crop Guides</p>
-            <p className="mt-2 font-serif text-3xl font-bold text-slate-950">{crops.length}</p>
+        {/* Quick Access */}
+        <section className="mb-10 -mt-20 relative z-10">
+          <div className="rounded-[2rem] border border-white/80 bg-white/90 p-4 shadow-2xl shadow-emerald-950/[0.08] backdrop-blur sm:p-5">
+            <div className="flex flex-col gap-2 px-2 pb-4 sm:flex-row sm:items-end sm:justify-between">
+              <div>
+                <p className="text-xs font-black uppercase tracking-[0.18em] text-emerald-700">Quick Access</p>
+                <h2 className="mt-1 font-serif text-3xl font-bold text-slate-950">Farmer services in one place</h2>
+              </div>
+              <p className="max-w-xl text-sm leading-6 text-slate-600">Fast paths for assistance, reporting, resources, and field coordination.</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {quickServices.map((service) => (
+                <a key={service.label} href={service.href} className="group rounded-3xl border border-emerald-100 bg-gradient-to-br from-white to-emerald-50/50 p-5 shadow-sm transition-all duration-200 hover:-translate-y-1 hover:border-emerald-300 hover:shadow-xl hover:shadow-emerald-950/[0.08]">
+                  <span className="grid h-12 w-12 place-items-center rounded-2xl bg-emerald-900 text-white transition-colors duration-200 group-hover:bg-[#198754]">
+                    <AgricultureIcon name={service.icon} />
+                  </span>
+                  <h3 className="mt-4 font-black text-slate-950">{service.label}</h3>
+                  <p className="mt-2 text-sm leading-6 text-slate-600">{service.description}</p>
+                </a>
+              ))}
+            </div>
           </div>
-          <div className="card text-center">
-            <p className="text-xs font-black uppercase tracking-[0.16em] text-emerald-700">Active Programs</p>
-            <p className="mt-2 font-serif text-3xl font-bold text-slate-950">{programs.length}</p>
+        </section>
+
+        {/* RSBSA Registration */}
+        <section id="rsbsa" className="mb-10 overflow-hidden rounded-[2rem] border border-emerald-900/10 bg-[#f8f5e8] shadow-2xl shadow-emerald-950/10">
+          <div className="relative overflow-hidden bg-gradient-to-br from-[#064e2d] via-[#0b6b3f] to-[#88a83a] px-6 py-8 text-white sm:px-8 lg:px-10">
+            <div className="absolute -right-16 -top-16 h-48 w-48 rounded-full bg-yellow-300/20 blur-3xl" />
+            <div className="absolute bottom-0 right-0 hidden h-32 w-56 rounded-tl-full bg-white/10 lg:block" />
+            <div className="relative grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
+              <div>
+                <p className="inline-flex rounded-full bg-yellow-300 px-4 py-1.5 text-xs font-black uppercase tracking-[0.18em] text-emerald-950">Lamang ang may alam</p>
+                <h2 className="mt-5 font-serif text-4xl font-bold leading-none sm:text-5xl">Ano ang RSBSA?</h2>
+                <p className="mt-4 max-w-3xl text-base leading-8 text-emerald-50">
+                  Ang Registry System for Basic Sectors in Agriculture ay opisyal na database ng Department of Agriculture na nagtatala at nagpa-profile ng mga magsasaka at mangingisda sa bansa.
+                </p>
+              </div>
+              <div className="rounded-3xl border border-white/20 bg-white/95 p-5 text-emerald-950 shadow-xl shadow-emerald-950/20">
+                <p className="text-sm font-black uppercase tracking-[0.16em] text-red-700">Hindi automatic ayuda</p>
+                <p className="mt-3 text-sm leading-7 text-slate-700">Ang RSBSA registration ay hakbang upang makilala ka bilang magsasaka o mangingisda. Ang pagtanggap ng ayuda ay depende sa uri ng programa, prayoridad, pondo, at kwalipikasyon.</p>
+              </div>
+            </div>
           </div>
-          <div className="card text-center">
-            <p className="text-xs font-black uppercase tracking-[0.16em] text-emerald-700">Success Stories</p>
-            <p className="mt-2 font-serif text-3xl font-bold text-slate-950">{stories.length}</p>
+
+          <div className="grid gap-5 p-5 sm:p-8 lg:grid-cols-2">
+            {[
+              { number: '1', title: 'Purpose ng RSBSA', items: ['Magkaroon ng opisyal at tamang talaan ng tunay na magsasaka at mangingisda.', 'Magamit sa pagbuo ng mga programa at proyekto para sa agrikultura at pangingisda.', 'Makatulong sa tamang pag-target ng benepisyo sa mga kwalipikado.', 'Maiwasan ang duplication at maling pamamahagi ng ayuda.'] },
+              { number: '2', title: 'Kwalipikasyon', items: ['Ikaw ay isang magsasaka o mangingisda.', 'Ikaw ay Pilipino at residente sa Pilipinas.', 'Nagtatanim, nag-aalaga, o nangingisda bilang pangunahing kabuhayan.', '18 taong gulang pataas.', 'May lupang sakahan o walang lupa, kabilang ang share tenant, kasama sa samahan, at iba pa.'] },
+            ].map((section) => (
+              <div key={section.title} className="rounded-3xl border border-emerald-900/10 bg-white p-5 shadow-lg shadow-emerald-950/[0.04]">
+                <div className="flex items-center gap-3">
+                  <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-emerald-900 text-lg font-black text-white ring-4 ring-emerald-100">{section.number}</span>
+                  <h3 className="text-lg font-black text-slate-950">{section.title}</h3>
+                </div>
+                <ul className="mt-5 grid gap-3 text-sm leading-6 text-slate-700">
+                  {section.items.map((item) => (
+                    <li key={item} className="flex gap-3">
+                      <span className="mt-1 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-800">
+                        <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="3"><path d="m5 13 4 4L19 7" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                      </span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+
+            <div className="rounded-3xl border border-emerald-900/10 bg-white p-5 shadow-lg shadow-emerald-950/[0.04]">
+              <div className="flex items-center gap-3">
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-emerald-900 text-lg font-black text-white ring-4 ring-emerald-100">3</span>
+                <h3 className="text-lg font-black text-slate-950">Requirements</h3>
+              </div>
+              <div className="mt-5 grid gap-3">
+                {['Valid ID tulad ng UMID, Driver\'s License, Voter\'s ID, Passport, PhilID, o iba pa.', 'Proof of Residency tulad ng Barangay Certificate o Utility Bill.', 'Para sa farmers: katibayan ng pagsasaka tulad ng TCT, CLOA, farm land contract, o certificate mula sa barangay.', 'Para sa fisherfolk: katibayan ng pangingisda mula sa BFAR, Municipal Fisheries Office, o barangay.', '2x2 ID picture kung hinihingi ng nagparehistrong opisina.'].map((item) => (
+                  <div key={item} className="rounded-2xl bg-emerald-50/80 p-3 text-sm leading-6 text-slate-700 ring-1 ring-emerald-100">{item}</div>
+                ))}
+              </div>
+              <p className="mt-4 rounded-2xl bg-amber-50 p-4 text-xs font-bold leading-5 text-amber-900 ring-1 ring-amber-200">Maaaring may iba pang dokumento depende sa patakaran ng DA o lokal na opisina.</p>
+            </div>
+
+            <div className="rounded-3xl bg-emerald-950 p-5 text-white shadow-lg shadow-emerald-950/20">
+              <div className="flex items-center gap-3">
+                <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-yellow-300 text-lg font-black text-emerald-950 ring-4 ring-white/10">4</span>
+                <h3 className="text-lg font-black">Saan magparehistro?</h3>
+              </div>
+              <div className="mt-5 grid gap-4 text-sm leading-7 text-emerald-50">
+                <p><span className="font-black text-white">Municipal Agriculture Office (MAO)</span> ng inyong bayan ang pangunahing tanggapan para sa mga magsasaka at mangingisda.</p>
+                <p><span className="font-black text-white">Barangay Agriculture Desk o Barangay Captain</span> ay maaaring mag-endorso at tumulong sa pagpaparehistro.</p>
+                <p><span className="font-black text-white">Agricultural Technician</span> assigned sa barangay ay maaaring tumulong sa pagproseso at dokumento.</p>
+                <p><span className="font-black text-white">DA Regional o Provincial Offices</span> para sa iba pang katanungan sa RSBSA.</p>
+              </div>
+              <a href="#contact-mao" className="mt-6 inline-flex min-h-11 items-center justify-center rounded-xl bg-white px-5 py-3 text-sm font-black text-emerald-950 transition-colors duration-200 hover:bg-yellow-100">Contact MAO</a>
+            </div>
           </div>
-          <div className="card text-center">
-            <p className="text-xs font-black uppercase tracking-[0.16em] text-emerald-700">This Month</p>
-            <p className="mt-2 font-serif text-3xl font-bold text-slate-950">{thisMonthActivities.length}</p>
-            <p className="text-[10px] text-slate-500">calendar activities</p>
+
+          <div className="grid gap-5 border-t border-emerald-900/10 bg-white/60 p-5 sm:p-8 lg:grid-cols-2">
+            <div className="rounded-3xl border border-emerald-900/10 bg-white p-5">
+              <p className="text-xs font-black uppercase tracking-[0.16em] text-emerald-700">Saan kukunin ang RSBSA ID?</p>
+              <p className="mt-3 text-sm leading-7 text-slate-700">Ang RSBSA ID ay ibinibigay ng Department of Agriculture o awtorisadong tanggapan matapos makumpleto ang pagpaparehistro at ma-verify ang impormasyon. Makukuha ito sa MAO o sa lugar na itatakda ng DA, gaya ng distribution activity o special release.</p>
+            </div>
+            <div className="rounded-3xl border border-red-200 bg-red-50 p-5">
+              <p className="text-xs font-black uppercase tracking-[0.16em] text-red-700">Bakit may RSBSA pero walang natanggap na ayuda?</p>
+              <ul className="mt-4 grid gap-2 text-sm leading-6 text-slate-700">
+                {['Walang available na programa para sa inyong sektor o lugar.', 'Hindi pasok sa target beneficiaries ng programa.', 'Kulang ang pondo o budget ng programa.', 'May mas prayoridad na benepisyaryo batay sa pamantayan ng programa.', 'Ang RSBSA ay hindi garantiya ng ayuda; ito ay hakbang upang maisama sa mga prayoridad sa susunod na programa.'].map((item) => (
+                  <li key={item} className="flex gap-2"><span className="font-black text-red-700">•</span><span>{item}</span></li>
+                ))}
+              </ul>
+            </div>
           </div>
-        </div>
+        </section>
 
         {/* Alerts Banner */}
         {alerts.length > 0 ? (
@@ -121,79 +381,9 @@ export default function Agriculture() {
           </div>
         ) : null}
 
-        {/* Quick Navigation Cards */}
-        <div className="mb-10 grid gap-5 md:grid-cols-3">
-          <Link to="/agriculture/crop-center" className="card group cursor-pointer transition-all duration-200 hover:-translate-y-1 hover:shadow-lg">
-            <span className="grid h-12 w-12 place-items-center rounded-xl bg-emerald-100 text-emerald-700">
-              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path d="M3 3h18v18H3V3Zm4 4h10v2H7V7Zm0 4h10v2H7v-2Zm0 4h7v2H7v-2Z" /></svg>
-            </span>
-            <h3 className="mt-4 text-lg font-black text-slate-950 group-hover:text-emerald-700">Crop Information Center</h3>
-            <p className="mt-1 text-sm text-slate-600">Rice, corn, vegetables, fruits, and livestock guides with planting and care tips.</p>
-            <p className="mt-3 text-xs font-bold text-emerald-700">Browse crops &rarr;</p>
-          </Link>
-
-          <Link to="/agriculture/planting-calendar" className="card group cursor-pointer transition-all duration-200 hover:-translate-y-1 hover:shadow-lg">
-            <span className="grid h-12 w-12 place-items-center rounded-xl bg-amber-100 text-amber-700">
-              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2Z" /></svg>
-            </span>
-            <h3 className="mt-4 text-lg font-black text-slate-950 group-hover:text-emerald-700">Planting Calendar</h3>
-            <p className="mt-1 text-sm text-slate-600">Monthly farming activities, planting schedules, and harvest seasons.</p>
-            <p className="mt-3 text-xs font-bold text-emerald-700">View calendar &rarr;</p>
-          </Link>
-
-          <Link to="/agriculture/success-stories" className="card group cursor-pointer transition-all duration-200 hover:-translate-y-1 hover:shadow-lg">
-            <span className="grid h-12 w-12 place-items-center rounded-xl bg-sky-100 text-sky-700">
-              <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm7 14V7m-3 3 3-3 3 3" /></svg>
-            </span>
-            <h3 className="mt-4 text-lg font-black text-slate-950 group-hover:text-emerald-700">Farmer Success Stories</h3>
-            <p className="mt-1 text-sm text-slate-600">Inspiring stories from La Fortuna farmers who transformed their livelihoods.</p>
-            <p className="mt-3 text-xs font-bold text-emerald-700">Read stories &rarr;</p>
-          </Link>
-        </div>
-
-        {/* This Month's Calendar Activities */}
-        {thisMonthActivities.length > 0 ? (
-          <section className="mb-10">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-serif text-2xl font-bold text-slate-950">This Month — {months[currentMonth]}</h2>
-              <Link to="/agriculture/planting-calendar" className="text-xs font-bold text-emerald-700 hover:text-emerald-800">Full Calendar &rarr;</Link>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {thisMonthActivities.map((a) => (
-                <div key={a.id} className="rounded-xl border-l-4 border-emerald-500 bg-white p-4 shadow-sm">
-                  <p className="font-bold text-slate-900">{a.activity}</p>
-                  <p className="mt-1 text-sm text-slate-600">{a.crop}</p>
-                  {a.notes ? <p className="mt-1 text-xs text-slate-500">{a.notes}</p> : null}
-                </div>
-              ))}
-            </div>
-          </section>
-        ) : null}
-
-        {/* Crop Categories Quick Links */}
-        {crops.length > 0 ? (
-          <section className="mb-10">
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-serif text-2xl font-bold text-slate-950">Crop Guides</h2>
-              <Link to="/agriculture/crop-center" className="text-xs font-bold text-emerald-700 hover:text-emerald-800">View All &rarr;</Link>
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
-              {crops.map((c) => (
-                <Link key={c.id} to="/agriculture/crop-center" className="rounded-2xl border border-slate-200 bg-white p-4 text-center transition-all duration-200 hover:-translate-y-1 hover:shadow-md">
-                  <span className={`mx-auto grid h-14 w-14 place-items-center rounded-full bg-${catColors[c.category] || 'emerald'}-100 text-${catColors[c.category] || 'emerald'}-700`}>
-                    <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6"><path d="M3 3h18v18H3V3Zm4 4h10v2H7V7Zm0 4h10v2H7v-2Zm0 4h7v2H7v-2Z" /></svg>
-                  </span>
-                  <p className="mt-3 text-sm font-black text-slate-900">{c.crop}</p>
-                  <p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">{c.category}</p>
-                </Link>
-              ))}
-            </div>
-          </section>
-        ) : null}
-
         {/* Active Programs */}
         {programs.length > 0 ? (
-          <section className="mb-10">
+          <section id="programs" className="mb-10 scroll-mt-28">
             <h2 className="mb-4 font-serif text-2xl font-bold text-slate-950">Active Programs & Assistance</h2>
             <div className="grid gap-4 sm:grid-cols-2">
               {programs.map((p) => (
@@ -219,10 +409,10 @@ export default function Agriculture() {
 
         {/* Featured Stories */}
         {stories.length > 0 ? (
-          <section className="mb-10">
+          <section id="success-stories" className="mb-10 scroll-mt-28">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="font-serif text-2xl font-bold text-slate-950">Success Stories</h2>
-              <Link to="/agriculture/success-stories" className="text-xs font-bold text-emerald-700 hover:text-emerald-800">All Stories &rarr;</Link>
+              <span className="text-xs font-bold text-emerald-700">Featured farmers</span>
             </div>
             <div className="grid gap-5 md:grid-cols-3">
               {stories.map((s) => (
@@ -247,7 +437,7 @@ export default function Agriculture() {
 
         {/* Featured Products & Pesticides */}
         {products.length > 0 ? (
-          <section className="mb-10">
+          <section id="products" className="mb-10 scroll-mt-28">
             <h2 className="mb-4 font-serif text-2xl font-bold text-slate-950">Recommended Products & Pesticides</h2>
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {products.map((p) => (
@@ -260,8 +450,8 @@ export default function Agriculture() {
                   role="button"
                 >
                   <div className="flex items-start gap-3">
-                    <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-amber-100 text-lg font-black text-amber-700">
-                      {p.category === 'Pesticide' ? '🧪' : p.category === 'Fertilizer' ? '🌿' : p.category === 'Seed' ? '🌱' : '🔧'}
+                    <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700">
+                      <AgricultureIcon name={p.category === 'Pesticide' ? 'pest' : p.category === 'Fertilizer' ? 'fertilizer' : p.category === 'Seed' ? 'health' : 'equipment'} className="h-7 w-7" />
                     </span>
                     <div className="min-w-0">
                       <p className="font-bold text-slate-900">{p.name}</p>
@@ -281,13 +471,10 @@ export default function Agriculture() {
         ) : null}
 
         {/* News & Advisories */}
-        <section className="mb-10">
-          <h2 className="mb-4 font-serif text-2xl font-bold text-slate-950">News & Advisories</h2>
-          {loading ? <LoadingSpinner label="Loading" /> : posts.length === 0 ? (
-            <div className="rounded-2xl border-2 border-dashed border-slate-200 p-12 text-center">
-              <p className="text-sm text-slate-500">No news yet.</p>
-            </div>
-          ) : (
+        {loading || posts.length > 0 ? (
+          <section id="news" className="mb-10 scroll-mt-28">
+            <h2 className="mb-4 font-serif text-2xl font-bold text-slate-950">News & Advisories</h2>
+            {loading ? <LoadingSpinner label="Loading" /> : (
             <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
               {posts.map((post) => (
                 <article
@@ -313,51 +500,115 @@ export default function Agriculture() {
                 </article>
               ))}
             </div>
-          )}
-        </section>
+            )}
+          </section>
+        ) : null}
 
-        {/* Additional Links */}
-        <section className="grid gap-5 sm:grid-cols-2">
-          <Link to="/agriculture/pest-database" className="card flex items-center gap-4 transition-all duration-200 hover:-translate-y-1 hover:shadow-lg">
-            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-red-100 text-red-700">
-              <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6"><path d="M12 9v2m0 4h.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" /></svg>
-            </span>
-            <div>
-              <h3 className="font-black text-slate-950">Pest & Disease Database</h3>
-              <p className="text-sm text-slate-600">Identify and learn how to treat common pests and crop diseases.</p>
+        {/* Pest & Disease Reference */}
+        {diseases.length > 0 ? (
+          <section id="pest-disease" className="mb-10 scroll-mt-28">
+            <h2 className="mb-4 font-serif text-2xl font-bold text-slate-950">Pest & Disease Reference</h2>
+            <div className="grid gap-4 md:grid-cols-3">
+              {diseases.slice(0, 6).map((disease) => (
+                <article key={disease.id} className="card border-l-4 border-l-amber-500">
+                  <div className="flex items-start justify-between gap-3">
+                    <h3 className="font-black text-slate-950">{disease.name}</h3>
+                    <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-black text-amber-700">{disease.severity}</span>
+                  </div>
+                  <p className="mt-2 text-sm text-slate-600"><span className="font-bold text-slate-800">Affected:</span> {disease.affected_crops}</p>
+                  <p className="mt-2 line-clamp-2 text-sm text-slate-600">{disease.symptoms}</p>
+                  <p className="mt-3 text-xs font-bold text-emerald-700">Treatment: {disease.treatment}</p>
+                </article>
+              ))}
             </div>
-          </Link>
-          <Link to="/agriculture/downloads" className="card flex items-center gap-4 transition-all duration-200 hover:-translate-y-1 hover:shadow-lg">
-            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-sky-100 text-sky-700">
-              <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" /></svg>
-            </span>
-            <div>
-              <h3 className="font-black text-slate-950">Download Center</h3>
-              <p className="text-sm text-slate-600">Farming manuals, DA publications, forms, and training materials.</p>
+          </section>
+        ) : null}
+
+        {/* Downloads */}
+        {documents.length > 0 ? (
+          <section id="downloads" className="mb-10 scroll-mt-28">
+            <h2 className="mb-4 font-serif text-2xl font-bold text-slate-950">Agriculture Forms & Downloads</h2>
+            <div className="grid gap-4">
+              {documents.map((doc) => (
+                <div key={doc.id} className="card flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 className="text-lg font-black text-slate-950">{doc.title}</h3>
+                      <span className="rounded-full bg-emerald-50 px-3 py-0.5 text-[10px] font-black uppercase tracking-wide text-emerald-700 ring-1 ring-emerald-200">{doc.category}</span>
+                    </div>
+                    <p className="mt-2 text-sm text-slate-600">{doc.description}</p>
+                    <p className="mt-1 text-xs text-slate-400">{formatFileSize(doc.file_size)} &middot; {doc.download_count ?? 0} downloads</p>
+                  </div>
+                  <button type="button" onClick={() => handleDownload(doc)} disabled={downloading === doc.id || doc.file_url === '#'} className="btn-primary shrink-0 disabled:cursor-not-allowed disabled:opacity-60">
+                    {doc.file_url === '#' ? 'Not Available' : downloading === doc.id ? 'Opening...' : 'Download'}
+                  </button>
+                </div>
+              ))}
             </div>
-          </Link>
-          <Link to="/agriculture/report-incident" className="card flex items-center gap-4 transition-all duration-200 hover:-translate-y-1 hover:shadow-lg">
-            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-amber-100 text-amber-700">
-              <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6"><path d="M3 10h18M7 15h1m4 0h1m-7 4h12a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2Z" /></svg>
-            </span>
-            <div>
-              <h3 className="font-black text-slate-950">Report Incident</h3>
-              <p className="text-sm text-slate-600">Report pest infestation, crop damage, or livestock disease.</p>
+          </section>
+        ) : null}
+
+        {/* Report Incident */}
+        <section id="report-incident" className="mb-10 scroll-mt-28 rounded-3xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-900/[0.04] sm:p-8">
+          <div className="mb-6 max-w-2xl">
+            <p className="text-xs font-black uppercase tracking-[0.2em] text-red-700">Field reporting</p>
+            <h2 className="mt-3 font-serif text-2xl font-bold text-slate-950">Report Pest or Disease Incident</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">Send pest outbreaks, plant diseases, livestock disease, or crop damage details directly to the agriculture office for assessment.</p>
+          </div>
+          {reportError ? <p className="mb-5 rounded-lg bg-red-50 p-4 text-sm font-bold text-red-800">{reportError}</p> : null}
+          {reportSuccess ? <p className="mb-5 rounded-lg bg-emerald-50 p-4 text-sm font-bold text-emerald-800">Report received. The Municipal Agriculture Office will assess and respond accordingly.</p> : null}
+          <form onSubmit={handleReportSubmit} className="grid gap-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid gap-1">
+                <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Your Name</label>
+                <input name="reporter_name" required placeholder="Full name" className="input" />
+              </div>
+              <div className="grid gap-1">
+                <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Contact Number</label>
+                <input name="contact_number" placeholder="e.g. 0917xxxxxxx" className="input" />
+              </div>
             </div>
-          </Link>
-          <Link to="/agriculture/success-stories" className="card flex items-center gap-4 transition-all duration-200 hover:-translate-y-1 hover:shadow-lg">
-            <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-purple-100 text-purple-700">
-              <svg className="h-7 w-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6"><path d="M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm7 14V7m-3 3 3-3 3 3" /></svg>
-            </span>
-            <div>
-              <h3 className="font-black text-slate-950">Success Stories</h3>
-              <p className="text-sm text-slate-600">Read how fellow farmers are thriving with modern techniques.</p>
+            <div className="grid gap-1">
+              <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Farm Location</label>
+              <input name="farm_location" required placeholder="Sitio, Purok, or landmark" className="input" />
             </div>
-          </Link>
+            <div className="grid gap-4 sm:grid-cols-3">
+              <div className="grid gap-1">
+                <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Crop Affected</label>
+                <input name="crop_affected" required placeholder="Rice, corn, vegetables" className="input" />
+              </div>
+              <div className="grid gap-1">
+                <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Pest / Disease</label>
+                <input name="pest_name" required placeholder="e.g. Leafhopper" className="input" />
+              </div>
+              <div className="grid gap-1">
+                <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Severity</label>
+                <select name="severity" required className="input">{severityOptions.map((s) => <option key={s}>{s}</option>)}</select>
+              </div>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-[1fr_1.2fr]">
+              <div className="grid gap-1">
+                <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Area Affected (hectares)</label>
+                <input name="area_affected_hectares" type="number" step="0.01" min="0" placeholder="Optional" className="input" />
+              </div>
+              <div className="grid gap-1">
+                <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Photo</label>
+                <label className="flex min-h-12 cursor-pointer items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 text-sm font-black text-emerald-800 hover:bg-emerald-50">
+                  {photoFileName || 'Choose optional photo'}
+                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => { const f = e.target.files?.[0] ?? null; setPhotoFile(f); setPhotoFileName(f?.name ?? ''); }} className="sr-only" />
+                </label>
+              </div>
+            </div>
+            <div className="grid gap-1">
+              <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Description</label>
+              <textarea name="description" required rows={4} placeholder="Describe the symptoms, damage, and any action already taken." className="input" />
+            </div>
+            <button type="submit" disabled={reportLoading} className="btn-primary inline-flex min-h-11 items-center justify-center disabled:cursor-not-allowed disabled:opacity-60">{reportLoading ? 'Submitting...' : 'Submit Report'}</button>
+          </form>
         </section>
 
         {/* Contact Agriculture Office */}
-        <section className="mt-10 rounded-3xl bg-gradient-to-br from-emerald-800 to-green-700 px-8 py-10 text-white sm:px-12">
+        <section id="contact-mao" className="mt-10 scroll-mt-28 rounded-3xl bg-gradient-to-br from-emerald-800 to-green-700 px-8 py-10 text-white sm:px-12">
           <div className="grid gap-6 md:grid-cols-2">
             <div>
               <p className="text-xs font-black uppercase tracking-[0.2em] text-emerald-200">Need Help?</p>

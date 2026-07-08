@@ -16,16 +16,86 @@ as $$
   );
 $$;
 
--- Helper: get the requesting admin's purok
-create or replace function public.admin_purok()
-returns text
+-- Helper: get the requesting admin's purok_id
+create or replace function public.admin_purok_id()
+returns int
 language sql
 stable
 security definer
 set search_path = public
 as $$
-  select purok from public.admin_users where user_id = auth.uid();
+  select purok_id from public.admin_users where user_id = auth.uid();
 $$;
+
+-- Public-safe resident lookup for request forms. Returns only compliance status,
+-- not the member record, so residents can verify without exposing purok_members.
+create or replace function public.check_purok_compliance(
+  p_full_name text,
+  p_purok_name text
+)
+returns table (
+  status text,
+  penalties numeric,
+  missed_count int,
+  message text
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_member_id uuid;
+  v_purok_id int;
+begin
+  select id into v_purok_id
+  from public.puroks
+  where lower(name) = lower(trim(p_purok_name))
+  limit 1;
+
+  select pm.id into v_member_id
+  from public.purok_members pm
+  where pm.is_active = true
+    and (v_purok_id is null or pm.purok_id = v_purok_id)
+    and (
+      select bool_and(pm.full_name ilike '%' || token || '%')
+      from regexp_split_to_table(trim(p_full_name), '\s+') as tokens(token)
+      where token <> ''
+    )
+  limit 1;
+
+  if v_member_id is null then
+    return query select 'not_found'::text, 0::numeric, 0::int, ''::text;
+    return;
+  end if;
+
+  if exists (
+    select 1
+    from public.purok_clearances pc
+    where pc.member_id = v_member_id
+      and pc.status = 'active'
+  ) then
+    return query select 'clear'::text, 0::numeric, 0::int, ''::text;
+    return;
+  end if;
+
+  return query
+  select
+    case when count(*) = 0 then 'clear' else 'blocked' end::text,
+    coalesce(sum(pa.penalty_amount), 0)::numeric,
+    count(*)::int,
+    coalesce(string_agg('• ' || pa.title || ' - PHP ' || pa.penalty_amount, E'\n'), '')::text
+  from (
+    select act.title, act.penalty_amount
+    from public.purok_attendance att
+    join public.purok_activities act on act.id = att.activity_id
+    where att.member_id = v_member_id
+      and att.attended = false
+      and att.penalty_paid = false
+  ) pa;
+end;
+$$;
+
+grant execute on function public.check_purok_compliance(text, text) to anon, authenticated;
 
 -- Enable RLS on all tables
 alter table public.document_requests enable row level security;
@@ -215,56 +285,74 @@ create policy "Self read" on public.admin_users
 drop policy if exists "Super admin write" on public.document_fees;
 create policy "Super admin write" on public.document_fees
   for insert to authenticated with check (public.is_admin(array['super_admin']));
+drop policy if exists "Super admin update" on public.document_fees;
 create policy "Super admin update" on public.document_fees
   for update to authenticated using (public.is_admin(array['super_admin'])) with check (public.is_admin(array['super_admin']));
+drop policy if exists "Super admin delete" on public.document_fees;
 create policy "Super admin delete" on public.document_fees
   for delete to authenticated using (public.is_admin(array['super_admin']));
 
 drop policy if exists "Super admin write" on public.document_types;
 create policy "Super admin write" on public.document_types
   for insert to authenticated with check (public.is_admin(array['super_admin']));
+drop policy if exists "Super admin update" on public.document_types;
 create policy "Super admin update" on public.document_types
   for update to authenticated using (public.is_admin(array['super_admin'])) with check (public.is_admin(array['super_admin']));
+drop policy if exists "Super admin delete" on public.document_types;
 create policy "Super admin delete" on public.document_types
   for delete to authenticated using (public.is_admin(array['super_admin']));
 
 -- Announcements, Officials, Ordinances, Projects — super_admin only
 drop policy if exists "Super admin write" on public.announcements;
 create policy "Super admin write" on public.announcements for insert to authenticated with check (public.is_admin(array['super_admin']));
+drop policy if exists "Super admin update" on public.announcements;
 create policy "Super admin update" on public.announcements for update to authenticated using (public.is_admin(array['super_admin'])) with check (public.is_admin(array['super_admin']));
+drop policy if exists "Super admin delete" on public.announcements;
 create policy "Super admin delete" on public.announcements for delete to authenticated using (public.is_admin(array['super_admin']));
 
 drop policy if exists "Super admin write" on public.officials;
 create policy "Super admin write" on public.officials for insert to authenticated with check (public.is_admin(array['super_admin']));
+drop policy if exists "Super admin update" on public.officials;
 create policy "Super admin update" on public.officials for update to authenticated using (public.is_admin(array['super_admin'])) with check (public.is_admin(array['super_admin']));
+drop policy if exists "Super admin delete" on public.officials;
 create policy "Super admin delete" on public.officials for delete to authenticated using (public.is_admin(array['super_admin']));
 
 drop policy if exists "Super admin write" on public.ordinances;
 create policy "Super admin write" on public.ordinances for insert to authenticated with check (public.is_admin(array['super_admin']));
+drop policy if exists "Super admin update" on public.ordinances;
 create policy "Super admin update" on public.ordinances for update to authenticated using (public.is_admin(array['super_admin'])) with check (public.is_admin(array['super_admin']));
+drop policy if exists "Super admin delete" on public.ordinances;
 create policy "Super admin delete" on public.ordinances for delete to authenticated using (public.is_admin(array['super_admin']));
 
 drop policy if exists "Super admin write" on public.projects;
 create policy "Super admin write" on public.projects for insert to authenticated with check (public.is_admin(array['super_admin']));
+drop policy if exists "Super admin update" on public.projects;
 create policy "Super admin update" on public.projects for update to authenticated using (public.is_admin(array['super_admin'])) with check (public.is_admin(array['super_admin']));
+drop policy if exists "Super admin delete" on public.projects;
 create policy "Super admin delete" on public.projects for delete to authenticated using (public.is_admin(array['super_admin']));
 
 -- Medicines — super_admin and medicines_admin
 drop policy if exists "Medicines write" on public.medicines;
 create policy "Medicines write" on public.medicines for insert to authenticated with check (public.is_admin(array['super_admin','medicines_admin']));
+drop policy if exists "Medicines update" on public.medicines;
 create policy "Medicines update" on public.medicines for update to authenticated using (public.is_admin(array['super_admin','medicines_admin'])) with check (public.is_admin(array['super_admin','medicines_admin']));
+drop policy if exists "Medicines delete" on public.medicines;
 create policy "Medicines delete" on public.medicines for delete to authenticated using (public.is_admin(array['super_admin','medicines_admin']));
 
 -- Achievements — super_admin only
 drop policy if exists "Super admin write" on public.achievements;
 create policy "Super admin write" on public.achievements for insert to authenticated with check (public.is_admin(array['super_admin']));
+drop policy if exists "Super admin update" on public.achievements;
 create policy "Super admin update" on public.achievements for update to authenticated using (public.is_admin(array['super_admin'])) with check (public.is_admin(array['super_admin']));
+drop policy if exists "Super admin delete" on public.achievements;
 create policy "Super admin delete" on public.achievements for delete to authenticated using (public.is_admin(array['super_admin']));
 
 -- Agricultural posts — super_admin and agriculture_admin
 drop policy if exists "Agri write" on public.agricultural_posts;
 create policy "Agri write" on public.agricultural_posts for insert to authenticated with check (public.is_admin(array['super_admin','agriculture_admin']));
+drop policy if exists "Agri update" on public.agricultural_posts;
 create policy "Agri update" on public.agricultural_posts for update to authenticated using (public.is_admin(array['super_admin','agriculture_admin'])) with check (public.is_admin(array['super_admin','agriculture_admin']));
+drop policy if exists "Agri delete" on public.agricultural_posts;
 create policy "Agri delete" on public.agricultural_posts for delete to authenticated using (public.is_admin(array['super_admin','agriculture_admin']));
 
 -- Agriculture tables — super_admin and agriculture_admin
@@ -314,7 +402,7 @@ create policy "Purok leader insert" on public.purok_activities
   for insert to authenticated
   with check (
     public.is_admin(array['super_admin'])
-    or (public.is_admin(array['purok_leader']) and purok = public.admin_purok())
+    or (public.is_admin(array['purok_leader']) and purok_id = public.admin_purok_id())
   );
 
 drop policy if exists "Purok leader update" on public.purok_activities;
@@ -322,11 +410,11 @@ create policy "Purok leader update" on public.purok_activities
   for update to authenticated
   using (
     public.is_admin(array['super_admin'])
-    or (public.is_admin(array['purok_leader']) and purok = public.admin_purok())
+    or (public.is_admin(array['purok_leader']) and purok_id = public.admin_purok_id())
   )
   with check (
     public.is_admin(array['super_admin'])
-    or (public.is_admin(array['purok_leader']) and purok = public.admin_purok())
+    or (public.is_admin(array['purok_leader']) and purok_id = public.admin_purok_id())
   );
 
 drop policy if exists "Purok leader delete" on public.purok_activities;
@@ -334,7 +422,7 @@ create policy "Purok leader delete" on public.purok_activities
   for delete to authenticated
   using (
     public.is_admin(array['super_admin'])
-    or (public.is_admin(array['purok_leader']) and purok = public.admin_purok())
+    or (public.is_admin(array['purok_leader']) and purok_id = public.admin_purok_id())
   );
 
 -- Purok attendance: purok_leader can manage attendance for their purok's activities
@@ -344,7 +432,7 @@ create policy "Purok leader insert" on public.purok_attendance
   with check (
     public.is_admin(array['super_admin'])
     or (public.is_admin(array['purok_leader']) and exists (
-      select 1 from public.purok_activities where id = activity_id and purok = public.admin_purok()
+      select 1 from public.purok_activities where id = activity_id and purok_id = public.admin_purok_id()
     ))
   );
 
@@ -354,13 +442,13 @@ create policy "Purok leader update" on public.purok_attendance
   using (
     public.is_admin(array['super_admin'])
     or (public.is_admin(array['purok_leader']) and exists (
-      select 1 from public.purok_activities where id = activity_id and purok = public.admin_purok()
+      select 1 from public.purok_activities where id = activity_id and purok_id = public.admin_purok_id()
     ))
   )
   with check (
     public.is_admin(array['super_admin'])
     or (public.is_admin(array['purok_leader']) and exists (
-      select 1 from public.purok_activities where id = activity_id and purok = public.admin_purok()
+      select 1 from public.purok_activities where id = activity_id and purok_id = public.admin_purok_id()
     ))
   );
 
@@ -399,11 +487,13 @@ create policy "Beneficiaries write" on public.distribution_beneficiaries
   for insert to authenticated
   with check (public.is_admin(array['super_admin','treasurer','agriculture_admin']));
 
+drop policy if exists "Beneficiaries update" on public.distribution_beneficiaries;
 create policy "Beneficiaries update" on public.distribution_beneficiaries
   for update to authenticated
   using (public.is_admin(array['super_admin','treasurer','agriculture_admin']))
   with check (public.is_admin(array['super_admin','treasurer','agriculture_admin']));
 
+drop policy if exists "Beneficiaries delete" on public.distribution_beneficiaries;
 create policy "Beneficiaries delete" on public.distribution_beneficiaries
   for delete to authenticated
   using (public.is_admin(array['super_admin','treasurer','agriculture_admin']));

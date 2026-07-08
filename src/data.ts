@@ -23,7 +23,7 @@ export const PAYMENT_METHODS: Record<PaymentMethod, { id: PaymentMethod; label: 
     id: 'palawan',
     label: 'Palawan Express',
     shortLabel: 'Palawan',
-    receiverName: 'Jean Robert Owen Pascua',
+    receiverName: 'Lafortuna',
     instructions: 'Visit any Palawan Express branch and send the exact fee amount to the receiver name above. Keep your transaction slip ready.',
     icon: 'M3 21V8l9-5 9 5v13M9 21v-7h6v7M3 8h18',
   },

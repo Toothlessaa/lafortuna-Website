@@ -37,7 +37,8 @@ insert into public.document_types (name, is_paid, default_fee, sort_order) value
   ('Certificate of Residency', true, 50.00, 2),
   ('Certificate of Indigency', false, 0, 3),
   ('Business Clearance', true, 150.00, 4),
-  ('Blotter Report', false, 0, 5)
+  ('Blotter Report', false, 0, 5),
+  ('Mt. Kitanglad Entrance Fee', true, 50.00, 6)
 on conflict (name) do nothing;
 
 create table if not exists public.agricultural_posts (
@@ -316,11 +317,46 @@ insert into public.agricultural_products (name, brand, category, product_type, d
 on conflict (id) do nothing;
 
 -- Purok Compliance System -----------------------------------------------
+-- Clean slate: drop existing tables and recreate
 
-create table if not exists public.purok_members (
+drop table if exists public.purok_clearances cascade;
+drop table if exists public.purok_attendance cascade;
+drop table if exists public.purok_activities cascade;
+drop table if exists public.purok_members cascade;
+drop table if exists public.puroks cascade;
+
+create table public.puroks (
+  id int primary key,
+  name text not null unique
+);
+
+insert into public.puroks (id, name) values
+  (1, 'Purok 1 Proper'),
+  (2, 'Purok 2 Proper'),
+  (3, 'Purok 3 Proper'),
+  (4, 'Purok 4 Proper'),
+  (5, 'Purok 5 Proper'),
+  (6, 'San Juan Purok 1'),
+  (7, 'San Juan Purok 2'),
+  (8, 'San Juan Purok 3'),
+  (9, 'San Juan Purok 4'),
+  (10, 'San Juan Purok 5'),
+  (11, 'Intavas Purok 1'),
+  (12, 'Intavas Purok 2'),
+  (13, 'Intavas Purok 3'),
+  (14, 'Intavas Purok 4'),
+  (15, 'Intavas Purok 5');
+
+alter table public.puroks enable row level security;
+create policy "Public read puroks" on public.puroks for select to anon, authenticated using (true);
+
+create table public.purok_members (
   id uuid primary key default gen_random_uuid(),
   full_name text not null,
-  purok text not null,
+  first_name text,
+  last_name text,
+  middle_name text,
+  purok_id int not null references public.puroks(id),
   contact_number text,
   is_active boolean not null default true,
   created_at timestamp not null default now(),
@@ -329,11 +365,11 @@ create table if not exists public.purok_members (
 
 alter table public.purok_members enable row level security;
 
-create table if not exists public.purok_activities (
+create table public.purok_activities (
   id uuid primary key default gen_random_uuid(),
   title text not null,
   activity_type text not null check (activity_type in ('meeting', 'pahina')),
-  purok text not null,
+  purok_id int not null references public.puroks(id),
   activity_date date not null,
   penalty_amount numeric(10,2) not null default 50,
   time_start time not null default '08:00',
@@ -342,10 +378,8 @@ create table if not exists public.purok_activities (
 );
 
 alter table public.purok_activities enable row level security;
-alter table public.purok_activities add column if not exists time_start time not null default '08:00';
-alter table public.purok_activities add column if not exists time_end time not null default '11:00';
 
-create table if not exists public.purok_attendance (
+create table public.purok_attendance (
   id uuid primary key default gen_random_uuid(),
   member_id uuid not null references public.purok_members(id) on delete cascade,
   activity_id uuid not null references public.purok_activities(id) on delete cascade,
@@ -360,7 +394,7 @@ create table if not exists public.purok_attendance (
 
 alter table public.purok_attendance enable row level security;
 
-create table if not exists public.purok_clearances (
+create table public.purok_clearances (
   id uuid primary key default gen_random_uuid(),
   member_id uuid not null references public.purok_members(id) on delete cascade,
   clearance_number text not null unique,
@@ -373,31 +407,73 @@ create table if not exists public.purok_clearances (
 
 alter table public.purok_clearances enable row level security;
 
--- Seed sample purok members
-insert into public.purok_members (full_name, purok) values
-  ('Juan Dela Cruz', 'Purok 1'),
-  ('Maria Santos', 'Purok 1'),
-  ('Roberto Mendoza', 'Purok 1'),
-  ('Angela Reyes', 'Purok 1'),
-  ('Pedro Reyes', 'Purok 2'),
-  ('Ana Gonzales', 'Purok 2'),
-  ('Luis Torres', 'Purok 2'),
-  ('Carmen Garcia', 'Purok 2'),
-  ('Jose Rizal', 'Purok 3'),
-  ('Elena Villanueva', 'Purok 3')
-on conflict (id) do nothing;
+create or replace function public.check_purok_compliance(
+  p_full_name text,
+  p_purok_name text
+)
+returns table (
+  status text,
+  penalties numeric,
+  missed_count int,
+  message text
+)
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_member_id uuid;
+  v_purok_id int;
+begin
+  select id into v_purok_id
+  from public.puroks
+  where lower(name) = lower(trim(p_purok_name))
+  limit 1;
 
--- Seed sample purok activities
-insert into public.purok_activities (title, activity_type, purok, activity_date, penalty_amount) values
-  ('Monthly Meeting — January 2026', 'meeting', 'Purok 1', '2026-01-15', 50),
-  ('Monthly Meeting — January 2026', 'meeting', 'Purok 2', '2026-01-15', 50),
-  ('Monthly Meeting — January 2026', 'meeting', 'Purok 3', '2026-01-15', 50),
-  ('Pahina Clean-Up Drive — February 2026', 'pahina', 'Purok 1', '2026-02-10', 100),
-  ('Pahina Clean-Up Drive — February 2026', 'pahina', 'Purok 2', '2026-02-10', 100),
-  ('Monthly Meeting — February 2026', 'meeting', 'Purok 1', '2026-02-20', 50),
-  ('Monthly Meeting — February 2026', 'meeting', 'Purok 2', '2026-02-20', 50),
-  ('Pahina Clean-Up Drive — March 2026', 'pahina', 'Purok 3', '2026-03-08', 100)
-on conflict (id) do nothing;
+  select pm.id into v_member_id
+  from public.purok_members pm
+  where pm.is_active = true
+    and (v_purok_id is null or pm.purok_id = v_purok_id)
+    and (
+      select bool_and(pm.full_name ilike '%' || token || '%')
+      from regexp_split_to_table(trim(p_full_name), '\s+') as tokens(token)
+      where token <> ''
+    )
+  limit 1;
+
+  if v_member_id is null then
+    return query select 'not_found'::text, 0::numeric, 0::int, ''::text;
+    return;
+  end if;
+
+  if exists (
+    select 1
+    from public.purok_clearances pc
+    where pc.member_id = v_member_id
+      and pc.status = 'active'
+  ) then
+    return query select 'clear'::text, 0::numeric, 0::int, ''::text;
+    return;
+  end if;
+
+  return query
+  select
+    case when count(*) = 0 then 'clear' else 'blocked' end::text,
+    coalesce(sum(pa.penalty_amount), 0)::numeric,
+    count(*)::int,
+    coalesce(string_agg('• ' || pa.title || ' - PHP ' || pa.penalty_amount, E'\n'), '')::text
+  from (
+    select act.title, act.penalty_amount
+    from public.purok_attendance att
+    join public.purok_activities act on act.id = att.activity_id
+    where att.member_id = v_member_id
+      and att.attended = false
+      and att.penalty_paid = false
+  ) pa;
+end;
+$$;
+
+grant execute on function public.check_purok_compliance(text, text) to anon, authenticated;
 
 create table if not exists public.projects (
   id uuid primary key default gen_random_uuid(),
@@ -429,7 +505,8 @@ alter table public.document_requests
   add column if not exists fee_amount numeric(10,2),
   add column if not exists payment_notes text,
   add column if not exists payment_verified_at timestamp,
-  add column if not exists payment_verified_by uuid references auth.users(id);
+  add column if not exists payment_verified_by uuid references auth.users(id),
+  add column if not exists or_image_url text;
 
 do $$
 begin
@@ -506,11 +583,19 @@ create table if not exists public.admin_users (
   user_id uuid references auth.users(id) on delete cascade,
   email text not null unique,
   role text not null default 'super_admin',
+  purok_id int references public.puroks(id),
   created_at timestamp default now()
 );
 
 alter table public.admin_users add column if not exists role text not null default 'super_admin';
-alter table public.admin_users add column if not exists purok text;
+alter table public.admin_users add column if not exists purok_id int references public.puroks(id);
+-- Drop old purok text column if present
+do $$
+begin
+  if exists (select 1 from information_schema.columns where table_schema = 'public' and table_name = 'admin_users' and column_name = 'purok' and data_type = 'text') then
+    alter table public.admin_users drop column purok;
+  end if;
+end $$;
 
 alter table public.admin_users enable row level security;
 
@@ -522,9 +607,25 @@ to authenticated
 using (user_id = auth.uid() or email = auth.email());
 
 drop function if exists public.track_document_request(uuid, text);
+drop function if exists public.track_document_request(text, text);
+drop function if exists public.normalize_contact_number(text);
+
+create or replace function public.normalize_contact_number(value text)
+returns text
+language sql
+immutable
+as $$
+  select case
+    when regexp_replace(coalesce(value, ''), '[^0-9]', '', 'g') like '63%' and length(regexp_replace(coalesce(value, ''), '[^0-9]', '', 'g')) = 12
+      then '0' || substring(regexp_replace(coalesce(value, ''), '[^0-9]', '', 'g') from 3)
+    when regexp_replace(coalesce(value, ''), '[^0-9]', '', 'g') like '9%' and length(regexp_replace(coalesce(value, ''), '[^0-9]', '', 'g')) = 10
+      then '0' || regexp_replace(coalesce(value, ''), '[^0-9]', '', 'g')
+    else regexp_replace(coalesce(value, ''), '[^0-9]', '', 'g')
+  end;
+$$;
 
 create or replace function public.track_document_request(
-  p_request_id uuid,
+  p_request_id text,
   p_contact_number text
 )
 returns table (
@@ -536,10 +637,11 @@ returns table (
   created_at timestamp,
   payment_status text,
   payment_method text,
-  fee_amount numeric
+  fee_amount numeric,
+  or_image_url text
 )
 language sql
-security invoker
+security definer
 set search_path = public
 as $$
   select
@@ -551,10 +653,18 @@ as $$
     dr.created_at,
     dr.payment_status,
     dr.payment_method,
-    dr.fee_amount
+    dr.fee_amount,
+    dr.or_image_url
   from public.document_requests dr
-  where dr.id = p_request_id
-    and regexp_replace(dr.contact_number, '[^0-9]', '', 'g') = regexp_replace(p_contact_number, '[^0-9]', '', 'g')
+  where (
+      nullif(trim(p_request_id), '') is not null
+      and dr.id::text = trim(p_request_id)
+    )
+    or (
+      nullif(trim(p_contact_number), '') is not null
+      and public.normalize_contact_number(dr.contact_number) = public.normalize_contact_number(p_contact_number)
+    )
+  order by dr.created_at desc
   limit 1;
 $$;
 

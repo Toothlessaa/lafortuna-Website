@@ -1,16 +1,13 @@
+/*
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import AdminPageShell from '../components/AdminPageShell';
 import ConfirmDialog from '../components/ConfirmDialog';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { supabase } from '../lib/supabaseClient';
 import { useRealtime } from '../lib/useRealtime';
-import type { PurokActivity } from '../types';
-
-// ─── Constants ──────────────────────────────────────────────────────────────
+import type { Purok, PurokActivity } from '../types';
 
 const ACTIVITY_TYPES = ['meeting', 'pahina'] as const;
-
-// ─── ActivityStats ──────────────────────────────────────────────────────────
 
 function ActivityStats({ activities }: { activities: PurokActivity[] }) {
   const total = activities.length;
@@ -33,8 +30,6 @@ function ActivityStats({ activities }: { activities: PurokActivity[] }) {
   );
 }
 
-// ─── ActivityCard ───────────────────────────────────────────────────────────
-
 function ActivityCard({
   activity,
   onEdit,
@@ -53,7 +48,7 @@ function ActivityCard({
             <span className="shrink-0 rounded-full bg-violet-50 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide ring-1 ring-violet-200 text-violet-800">{activity.activity_type}</span>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide ring-1 ring-sky-200 text-sky-800">{activity.purok}</span>
+            <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide ring-1 ring-sky-200 text-sky-800">{activity.puroks?.name ?? '—'}</span>
           </div>
           <div className="mt-3 space-y-1 text-sm leading-6 text-slate-600">
             <p>{new Date(activity.activity_date).toLocaleDateString()}</p>
@@ -75,20 +70,20 @@ function ActivityCard({
   );
 }
 
-// ─── ActivityFormModal ──────────────────────────────────────────────────────
-
 function ActivityFormModal({
   open,
   editing,
+  purokList,
   isLeader,
-  leaderPurok,
+  leaderPurokId,
   onClose,
   onSave,
 }: {
   open: boolean;
   editing: PurokActivity | null;
+  purokList: Purok[];
   isLeader: boolean;
-  leaderPurok: string;
+  leaderPurokId: number | null;
   onClose: () => void;
   onSave: (event: FormEvent<HTMLFormElement>) => Promise<void>;
 }) {
@@ -125,7 +120,10 @@ function ActivityFormModal({
             </div>
             <div className="grid gap-1.5">
               <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Purok</label>
-              <input name="purok" required value={leaderPurok || editing?.purok || ''} onChange={(e) => { if (!isLeader) e.currentTarget.value = e.target.value; }} placeholder="Purok" className="input" disabled={isLeader} readOnly={isLeader} />
+              <select name="purok_id" required value={String(leaderPurokId ?? editing?.purok_id ?? '')} onChange={(e) => { if (!isLeader) e.currentTarget.value = e.target.value; }} className="input normal-case tracking-normal" disabled={isLeader}>
+                <option value="">Select purok...</option>
+                {purokList.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
             </div>
           </div>
 
@@ -161,8 +159,6 @@ function ActivityFormModal({
   );
 }
 
-// ─── Main Page ──────────────────────────────────────────────────────────────
-
 export default function PurokActivities() {
   const [activities, setActivities] = useState<PurokActivity[]>([]);
   const [editing, setEditing] = useState<PurokActivity | null>(null);
@@ -171,21 +167,23 @@ export default function PurokActivities() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<PurokActivity | null>(null);
-  const [leaderPurok, setLeaderPurok] = useState('');
+  const [purokList, setPurokList] = useState<Purok[]>([]);
+  const [leaderPurokId, setLeaderPurokId] = useState<number | null>(null);
   const [isLeader, setIsLeader] = useState(false);
 
   useEffect(() => {
-    if (!supabase) { void load(); return; }
+    if (!supabase) { void loadPuroks().then(() => load()); return; }
     async function init() {
+      await loadPuroks();
       const { data: session } = await supabase!.auth.getSession();
       if (session.session) {
         const { data: admin } = await supabase!
           .from('admin_users')
-          .select('role, purok')
+          .select('role, purok_id')
           .or(`user_id.eq.${session.session.user.id},email.eq.${session.session.user.email}`)
           .maybeSingle();
-        if (admin?.role === 'purok_leader' && admin.purok) {
-          setLeaderPurok(admin.purok);
+        if (admin?.role === 'purok_leader' && admin.purok_id) {
+          setLeaderPurokId(admin.purok_id);
           setIsLeader(true);
         }
       }
@@ -196,11 +194,17 @@ export default function PurokActivities() {
 
   useRealtime('purok_activities', useCallback(() => { void load(); }, []));
 
+  async function loadPuroks() {
+    if (!supabase) return;
+    const { data } = await supabase.from('puroks').select('*').order('id');
+    setPurokList((data ?? []) as Purok[]);
+  }
+
   async function load() {
     if (!supabase) return;
     setLoading(true);
-    let query: any = supabase.from('purok_activities').select('*').order('activity_date', { ascending: false }).limit(100);
-    if (leaderPurok) query = query.eq('purok', leaderPurok);
+    let query: any = supabase.from('purok_activities').select('*, puroks(name)').order('activity_date', { ascending: false }).limit(100);
+    if (leaderPurokId) query = query.eq('purok_id', leaderPurokId);
     const { data, error: fetchError } = await query;
     if (fetchError) setError(fetchError.message);
     setActivities((data ?? []) as PurokActivity[]);
@@ -213,12 +217,12 @@ export default function PurokActivities() {
     setError(''); setNotice('');
     const formElement = event.currentTarget;
     const fd = new FormData(formElement);
-    const purok = leaderPurok || String(fd.get('purok'));
+    const purok_id = leaderPurokId || Number(fd.get('purok_id')) || null;
 
     const payload = {
       title: String(fd.get('title')),
       activity_type: String(fd.get('activity_type')) as 'meeting' | 'pahina',
-      purok,
+      purok_id,
       activity_date: String(fd.get('activity_date')),
       time_start: String(fd.get('time_start') || '08:00'),
       time_end: String(fd.get('time_end') || '11:00'),
@@ -265,19 +269,20 @@ export default function PurokActivities() {
       {error ? <p className="rounded-lg bg-red-50 p-4 text-sm font-bold text-red-800">{error}</p> : null}
       {notice ? <p className="rounded-lg bg-emerald-50 p-4 text-sm font-bold text-emerald-800">{notice}</p> : null}
 
-      {/* Stats */}
       <ActivityStats activities={activities} />
 
-      {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-wrap items-center gap-3" />
+        <div className="flex flex-wrap items-center gap-3">
+          {isLeader ? (
+            <span className="rounded-full bg-sky-50 px-3 py-1.5 text-sm font-black uppercase tracking-[0.1em] text-sky-800 ring-1 ring-sky-200">{purokList.find((p) => p.id === leaderPurokId)?.name}</span>
+          ) : null}
+        </div>
         <button type="button" onClick={openAddModal} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-sky-800 px-5 py-3 text-sm font-black text-white transition-colors duration-200 hover:bg-sky-900">
           <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path d="M12 5v14m7-7H5" /></svg>
           Add Activity
         </button>
       </div>
 
-      {/* Grid */}
       {loading ? <LoadingSpinner label="Loading activities" /> : activities.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-slate-200 px-6 py-16 text-center">
           <span className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-400">
@@ -299,17 +304,16 @@ export default function PurokActivities() {
         </div>
       )}
 
-      {/* Modal */}
       <ActivityFormModal
         open={modalOpen}
         editing={editing}
+        purokList={purokList}
         isLeader={isLeader}
-        leaderPurok={leaderPurok}
+        leaderPurokId={leaderPurokId}
         onClose={closeModal}
         onSave={save}
       />
 
-      {/* Delete confirmation */}
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete Activity?"
@@ -321,3 +325,4 @@ export default function PurokActivities() {
     </AdminPageShell>
   );
 }
+*/

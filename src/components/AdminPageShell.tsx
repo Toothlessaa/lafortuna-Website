@@ -18,7 +18,7 @@ export default function AdminPageShell({ title, children }: AdminPageShellProps)
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [role, setRole] = useState<AdminRole>('super_admin');
-  const [purok, setPurok] = useState<string | null>(null);
+  const [purokId, setPurokId] = useState<number | null>(null);
 
   useEffect(() => {
     if (!supabase) {
@@ -37,7 +37,7 @@ export default function AdminPageShell({ title, children }: AdminPageShellProps)
       const userEmail = data.session.user.email ?? '';
       const { data: adminUser, error: adminError } = await supabase!
         .from('admin_users')
-        .select('id, role, purok')
+        .select('id, role, purok_id')
         .or(`user_id.eq.${data.session.user.id},email.eq.${userEmail}`)
         .maybeSingle();
 
@@ -50,7 +50,7 @@ export default function AdminPageShell({ title, children }: AdminPageShellProps)
 
       const adminRole = (adminUser.role ?? 'super_admin') as AdminRole;
       setRole(adminRole);
-      setPurok(adminUser.purok ?? null);
+      setPurokId(adminUser.purok_id ?? null);
 
       // Route guard: role-specific access
       if (adminRole === 'medicines_admin' && !location.pathname.startsWith('/admin/medicines')) {
@@ -61,14 +61,14 @@ export default function AdminPageShell({ title, children }: AdminPageShellProps)
         navigate('/admin/agriculture/dashboard');
         return;
       }
-      if (adminRole === 'purok_leader' && !location.pathname.startsWith('/admin/purok')) {
-        navigate('/admin/purok/attendance');
-        return;
-      }
-      if (adminRole === 'treasurer' && !location.pathname.startsWith('/admin/purok')) {
-        navigate('/admin/purok/payments');
-        return;
-      }
+      // if (adminRole === 'purok_leader' && !location.pathname.startsWith('/admin/purok')) {
+      //   navigate('/admin/purok/attendance');
+      //   return;
+      // }
+      // if (adminRole === 'treasurer' && !location.pathname.startsWith('/admin/purok')) {
+      //   navigate('/admin/purok/payments');
+      //   return;
+      // }
 
       setLoading(false);
     }
@@ -94,7 +94,7 @@ export default function AdminPageShell({ title, children }: AdminPageShellProps)
   return (
     <section className="container-page min-h-screen py-8">
       <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
-        <AdminSidebar role={role} purok={purok} onLogout={logout} />
+        <AdminSidebar role={role} purokId={purokId} onLogout={logout} />
         <main className="grid content-start gap-6">
           <div className="flex items-start justify-between gap-4">
             <div>

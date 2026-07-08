@@ -1,26 +1,53 @@
-import { FormEvent, useEffect, useState, useRef } from 'react';
+/*
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import SectionHeader from '../components/SectionHeader';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { penaltyPaymentsBucket, supabase } from '../lib/supabaseClient';
 import { PAYMENT_METHODS } from '../data';
 import Icon from '../components/Icon';
-import type { PurokMember, PurokClearance, PurokAttendance, PurokActivity } from '../types';
+import type { Purok } from '../types';
 
-type AttendanceWithActivity = PurokAttendance & { purok_activities: PurokActivity };
+type ComplianceAttendance = {
+  id: string;
+  activity_id: string;
+  attended: boolean;
+  penalty_paid: boolean;
+  proof_of_payment_url: string | null;
+  paid_at: string | null;
+  payment_verified_at: string | null;
+  activity_title: string;
+  activity_type: string;
+  activity_date: string;
+  penalty_amount: number;
+};
+
+type ComplianceData = {
+  found: boolean;
+  member: {
+    id: string;
+    full_name: string;
+    purok_name: string;
+  } | null;
+  attendance: ComplianceAttendance[];
+  clearance: {
+    status: string;
+    clearance_number: string;
+    issued_date: string;
+    valid_until: string;
+  } | null;
+};
 
 const GCASH = PAYMENT_METHODS['gcash'];
-const PUROK_OPTIONS = ['Purok 1', 'Purok 2', 'Purok 3', 'Purok 4', 'Purok 5', 'Purok 6', 'Purok 7', 'Purok 8', 'Purok 9', 'Purok 10', 'Other'];
 
 export default function CheckCompliance() {
   const [fullName, setFullName] = useState('');
   const [purok, setPurok] = useState('');
   const [purokCustom, setPurokCustom] = useState('');
+  const [purokOptions, setPurokOptions] = useState<Purok[]>([]);
   const [searching, setSearching] = useState(false);
   const [error, setError] = useState('');
-  const [member, setMember] = useState<PurokMember | null>(null);
-  const [clearance, setClearance] = useState<PurokClearance | null>(null);
-  const [attendance, setAttendance] = useState<AttendanceWithActivity[]>([]);
+  const [data, setData] = useState<ComplianceData | null>(null);
   const [noRecord, setNoRecord] = useState(false);
   const [payingPenalty, setPayingPenalty] = useState<string | null>(null);
   const [payingAll, setPayingAll] = useState(false);
@@ -29,14 +56,27 @@ export default function CheckCompliance() {
   const fileRef = useRef<HTMLInputElement>(null);
   const memberIdRef = useRef<string | null>(null);
 
+  useEffect(() => {
+    if (!supabase) return;
+    void supabase.from('puroks').select('*').order('id').then(({ data }) => setPurokOptions((data ?? []) as Purok[]));
+  }, []);
+
+  async function fetchCompliance(name: string, purokName: string) {
+    if (!supabase) return null;
+    const { data: result, error: rpcError } = await supabase.rpc('get_my_compliance', {
+      p_full_name: name,
+      p_purok_name: purokName,
+    });
+    if (rpcError) { setError(rpcError.message); return null; }
+    return result as ComplianceData | null;
+  }
+
   async function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!supabase) return;
     setSearching(true);
     setError('');
-    setMember(null);
-    setClearance(null);
-    setAttendance([]);
+    setData(null);
     setNoRecord(false);
     setPayingPenalty(null);
     setPayingAll(false);
@@ -49,45 +89,26 @@ export default function CheckCompliance() {
       return;
     }
 
-    const { data: members, error: memberError } = await supabase
-      .from('purok_members')
-      .select('*')
-      .ilike('full_name', `%${trimmedName}%`)
-      .eq('purok', trimmedPurok)
-      .limit(5);
-
-    if (memberError) {
-      setError(memberError.message);
-      setSearching(false);
-      return;
-    }
-
-    if (!members || members.length === 0) {
+    const result = await fetchCompliance(trimmedName, trimmedPurok);
+    if (!result || !result.found) {
       setNoRecord(true);
       setSearching(false);
       return;
     }
 
-    const found = members[0] as PurokMember;
-    setMember(found);
-    memberIdRef.current = found.id;
-    await refreshData(found.id);
+    setData(result);
+    memberIdRef.current = result.member?.id ?? null;
     setSearching(false);
   }
 
-  async function refreshData(memberId: string) {
-    if (!supabase) return;
-    const [clearanceRes, attendanceRes] = await Promise.all([
-      supabase.from('purok_clearances').select('*').eq('member_id', memberId).order('created_at', { ascending: false }).limit(1),
-      supabase.from('purok_attendance').select('*, purok_activities(*)').eq('member_id', memberId).order('created_at', { ascending: false }).limit(100),
-    ]);
-    if (clearanceRes.error) setError(clearanceRes.error.message);
-    if (attendanceRes.error) setError(attendanceRes.error.message);
-    setClearance((clearanceRes.data?.[0] as PurokClearance) ?? null);
-    setAttendance((attendanceRes.data ?? []) as AttendanceWithActivity[]);
+  async function refreshData() {
+    const mId = memberIdRef.current;
+    if (!mId || !supabase) return;
+    const result = await fetchCompliance(fullName, purok);
+    if (result?.found) setData(result);
   }
 
-  // Real-time updates — refresh when treasurer marks payment or issues clearance
+  // Real-time updates
   useEffect(() => {
     const client = supabase;
     const mId = memberIdRef.current;
@@ -97,19 +118,23 @@ export default function CheckCompliance() {
     const channel = client
       .channel(`compliance-${mId}`)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'purok_attendance', filter: `member_id=eq.${mId}` }, () => {
-        void refreshData(mId);
+        void refreshData();
       })
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'purok_clearances', filter: `member_id=eq.${mId}` }, () => {
-        void refreshData(mId);
+        void refreshData();
       })
       .subscribe();
 
     return () => { client.removeChannel(channel); };
-  }, [member?.id]);
+  }, [data?.member?.id]);
 
-  const unpaidPenalties = attendance.filter((a) => !a.attended && !a.penalty_paid);
+  const member = data?.member ?? null;
+  const attendance = data?.attendance ?? [];
+  const clearance = data?.clearance ?? null;
+  const unpaidPenalties = attendance.filter((a) => !a.attended && !a.penalty_paid && !a.paid_at);
+  const pendingVerification = attendance.filter((a) => !a.attended && !a.penalty_paid && a.paid_at && !a.payment_verified_at);
   const activeClearance = clearance?.status === 'active';
-  const allPaid = member && unpaidPenalties.length === 0;
+  const allPaid = member && unpaidPenalties.length === 0 && pendingVerification.length === 0;
 
   function clearanceStatus() {
     if (!clearance) return { label: 'None', icon: 'M6 18 18 6M6 6l12 12', class: 'text-slate-500 bg-slate-100' };
@@ -136,24 +161,25 @@ export default function CheckCompliance() {
     const { data: publicUrlData } = supabase.storage.from(penaltyPaymentsBucket).getPublicUrl(filePath);
     const publicUrl = publicUrlData.publicUrl;
 
-    const { error: updateError } = await supabase
-      .from('purok_attendance')
-      .update({ proof_of_payment_url: publicUrl, paid_at: new Date().toISOString() })
-      .in('id', attendanceIds);
+    const { error: payError } = await supabase.rpc('pay_penalty', {
+      p_attendance_ids: attendanceIds,
+      p_proof_url: publicUrl,
+    });
 
     setUploading(false);
-    if (updateError) {
-      setError(updateError.message);
-      return;
-    }
+    if (payError) { setError(payError.message); return; }
 
-    setAttendance((prev) =>
-      prev.map((a) =>
-        attendanceIds.includes(a.id)
-          ? { ...a, proof_of_payment_url: publicUrl, paid_at: new Date().toISOString() }
-          : a,
-      ),
-    );
+    setData((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        attendance: prev.attendance.map((a) =>
+          attendanceIds.includes(a.id)
+            ? { ...a, proof_of_payment_url: publicUrl, paid_at: new Date().toISOString() }
+            : a,
+        ),
+      };
+    });
     setPayingPenalty(null);
     setPayingAll(false);
     if (fileRef.current) fileRef.current.value = '';
@@ -177,7 +203,7 @@ export default function CheckCompliance() {
         <label className="grid gap-1 text-sm font-black uppercase tracking-[0.16em] text-slate-600">
           <span>Purok</span>
           <select
-            value={PUROK_OPTIONS.includes(purok) ? purok : 'Other'}
+            value={purokOptions.some((o) => o.name === purok) ? purok : 'Other'}
             onChange={(e) => {
               const val = e.target.value;
               if (val === 'Other') { setPurok(''); setPurokCustom(''); }
@@ -187,9 +213,9 @@ export default function CheckCompliance() {
             required
           >
             <option value="">Select purok...</option>
-            {PUROK_OPTIONS.map((p) => <option key={p} value={p}>{p}</option>)}
+            {purokOptions.map((p) => <option key={p.id} value={p.name}>{p.name}</option>)}
           </select>
-          {!PUROK_OPTIONS.includes(purok) ? (
+          {!purokOptions.some((o) => o.name === purok) ? (
             <input
               value={purok}
               onChange={(e) => setPurok(e.target.value)}
@@ -216,7 +242,7 @@ export default function CheckCompliance() {
 
       {searching ? <LoadingSpinner label="Searching records" /> : null}
 
-      {member && !searching ? (
+      {data && member && !searching ? (
         <div className="grid gap-6">
           <div className="flex items-start justify-between gap-4">
             <div className="card flex-1">
@@ -224,7 +250,7 @@ export default function CheckCompliance() {
                 <div>
                   <p className="text-sm font-black text-slate-500">Member</p>
                   <p className="mt-1 text-xl font-bold text-slate-950">{member.full_name}</p>
-                  <span className="mt-1 inline-flex rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-black uppercase tracking-[0.14em] text-sky-800 ring-1 ring-sky-200">{member.purok}</span>
+                  <span className="mt-1 inline-flex rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-black uppercase tracking-[0.14em] text-sky-800 ring-1 ring-sky-200">{member.purok_name}</span>
                 </div>
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-[10px] font-black uppercase tracking-wide text-emerald-800">
                   <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
@@ -260,15 +286,14 @@ export default function CheckCompliance() {
             ) : (
               <div className="grid gap-3">
                 {attendance.map((a) => {
-                  const activity = a.purok_activities;
                   const missed = !a.attended;
                   const unpaid = missed && !a.penalty_paid;
                   return (
                     <div key={a.id} className="rounded-xl border border-[var(--border-line)] bg-[var(--surface-subtle)] p-3">
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
-                          <p className="font-bold text-slate-950">{activity?.title ?? 'Unknown activity'}</p>
-                          <p className="text-xs text-slate-500">{activity?.activity_date ?? ''} · {activity?.activity_type ?? ''}</p>
+                          <p className="font-bold text-slate-950">{a.activity_title}</p>
+                          <p className="text-xs text-slate-500">{a.activity_date} · {a.activity_type}</p>
                         </div>
                         <div className="flex items-center gap-2">
                           {a.attended ? (
@@ -279,14 +304,17 @@ export default function CheckCompliance() {
                           {missed && a.penalty_paid ? (
                             <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 ring-1 ring-emerald-200">Penalty Paid</span>
                           ) : null}
-                          {unpaid ? (
+                          {unpaid && a.paid_at && !a.payment_verified_at ? (
+                            <span className="rounded-full bg-sky-50 px-2 py-0.5 text-[10px] font-bold text-sky-700 ring-1 ring-sky-200">Pending Verification</span>
+                          ) : null}
+                          {unpaid && !a.paid_at ? (
                             <span className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-700 ring-1 ring-amber-200">Unpaid Penalty</span>
                           ) : null}
                         </div>
                       </div>
-                      {unpaid && activity ? (
+                      {unpaid && !a.paid_at ? (
                         <div className="mt-2 flex flex-wrap items-center gap-2 rounded-lg bg-amber-50/60 p-2">
-                          <span className="text-xs font-bold text-amber-800">Penalty: ₱{activity.penalty_amount.toFixed(2)}</span>
+                          <span className="text-xs font-bold text-amber-800">Penalty: ₱{a.penalty_amount.toFixed(2)}</span>
                           {payingPenalty !== a.id ? (
                             <button
                               type="button"
@@ -297,6 +325,10 @@ export default function CheckCompliance() {
                             </button>
                           ) : null}
                         </div>
+                      ) : unpaid && a.paid_at && !a.payment_verified_at ? (
+                        <div className="mt-2 rounded-lg bg-sky-50/60 p-2 text-xs text-sky-800">
+                          Payment submitted for verification. The treasurer will confirm within 24 hours.
+                        </div>
                       ) : null}
                     </div>
                   );
@@ -305,32 +337,49 @@ export default function CheckCompliance() {
             )}
           </div>
 
+          {pendingVerification.length > 0 ? (
+            <div className="card grid gap-4">
+              <h3 className="flex items-center gap-2 text-lg font-black text-slate-950">
+                <span aria-hidden="true">⏳</span> Pending Verification
+              </h3>
+              <div className="grid gap-2">
+                {pendingVerification.map((a) => (
+                  <div key={a.id} className="flex items-center justify-between rounded-lg border border-sky-200 bg-sky-50/60 p-3 text-sm">
+                    <div>
+                      <p className="font-bold text-slate-950">{a.activity_title}</p>
+                      <p className="text-xs text-slate-600">{a.activity_date} · ₱{a.penalty_amount.toFixed(2)}</p>
+                    </div>
+                    <span className="rounded-full bg-sky-100 px-3 py-1 text-[10px] font-black text-sky-800 ring-1 ring-sky-300">Awaiting confirmation</span>
+                  </div>
+                ))}
+              </div>
+              <p className="text-xs leading-5 text-slate-600">The treasurer will verify your payment and update your status within 24 hours. This page refreshes automatically.</p>
+            </div>
+          ) : null}
+
           {unpaidPenalties.length > 0 ? (
             <div className="card grid gap-4">
               <h3 className="flex items-center gap-2 text-lg font-black text-slate-950">
                 <span aria-hidden="true">💰</span> Unpaid Penalties
               </h3>
               <div className="grid gap-2">
-                {unpaidPenalties.map((a) => {
-                  const activity = a.purok_activities;
-                  return (
-                    <div key={a.id} className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50/60 p-3 text-sm">
-                      <div>
-                        <p className="font-bold text-slate-950">{activity?.title ?? 'Activity'}</p>
-                        <p className="text-xs text-slate-600">{activity?.activity_date ?? ''} · ₱{activity?.penalty_amount.toFixed(2) ?? '0.00'}</p>
-                      </div>
-                      {payingPenalty !== a.id ? (
-                        <button
-                          type="button"
-                          onClick={() => { setPayingPenalty(a.id); setPayingAll(false); }}
-                          className="rounded-lg bg-[var(--civic-blue)] px-3 py-1.5 text-xs font-black text-white transition-colors duration-200 hover:bg-[var(--civic-teal)]"
-                        >
-                          Pay via GCash
-                        </button>
-                      ) : null}
+                {unpaidPenalties.map((a) => (
+                  <div key={a.id} className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50/60 p-3 text-sm">
+                    <div>
+                      <p className="font-bold text-slate-950">{a.activity_title}</p>
+                      <p className="text-xs text-slate-600">{a.activity_date} · ₱{a.penalty_amount.toFixed(2)}</p>
                     </div>
-                  );
-                })}
+                    {payingPenalty !== a.id ? (
+                      <button
+                        type="button"
+                        onClick={() => { setPayingPenalty(a.id); setPayingAll(false); }}
+                        className="rounded-lg bg-[var(--civic-blue)] px-3 py-1.5 text-xs font-black text-white transition-colors duration-200 hover:bg-[var(--civic-teal)]"
+                      >
+                        Pay via GCash
+                      </button>
+                    ) : null}
+                  </div>
+                ))}
               </div>
               {unpaidPenalties.length > 1 && payingPenalty === null && !payingAll ? (
                 <div className="flex justify-end">
@@ -354,8 +403,8 @@ export default function CheckCompliance() {
                       <p className="text-sm font-black text-[var(--civic-blue)]">Pay through {GCASH.label}</p>
                       <p className="text-xs text-slate-600">
                         {payingAll
-                          ? `Total: ₱${unpaidPenalties.reduce((sum, a) => sum + (a.purok_activities?.penalty_amount ?? 0), 0).toFixed(2)}`
-                          : `Amount: ₱${unpaidPenalties.find((a) => a.id === payingPenalty)?.purok_activities?.penalty_amount.toFixed(2) ?? '0.00'}`}
+                          ? `Total: ₱${unpaidPenalties.reduce((sum, a) => sum + a.penalty_amount, 0).toFixed(2)}`
+                          : `Amount: ₱${unpaidPenalties.find((a) => a.id === payingPenalty)?.penalty_amount.toFixed(2) ?? '0.00'}`}
                       </p>
                     </div>
                   </div>
@@ -422,7 +471,7 @@ export default function CheckCompliance() {
                   : 'All penalties have been paid. The treasurer will issue your clearance shortly.'}
               </p>
               <Link
-                to={`/request-document?full_name=${encodeURIComponent(member.full_name)}&purok=${encodeURIComponent(member.purok)}`}
+                to={`/request-document?full_name=${encodeURIComponent(member.full_name)}&purok=${encodeURIComponent(member.purok_name)}`}
                 className="mt-5 inline-flex items-center gap-2 rounded-xl bg-emerald-700 px-6 py-3 text-sm font-black text-white transition-colors duration-200 hover:bg-emerald-800"
               >
                 Proceed to Request Document
@@ -435,3 +484,4 @@ export default function CheckCompliance() {
     </section>
   );
 }
+*/

@@ -11,22 +11,35 @@ export default function AdminLogin() {
   useEffect(() => {
     if (!supabase) return;
     supabase.auth.getSession().then(({ data }) => {
-      if (data.session) redirectAfterLogin(data.session.user.email ?? '');
+      if (data.session) void redirectAfterLogin(data.session.user.id, data.session.user.email ?? '');
     });
   }, [navigate]);
 
-  async function redirectAfterLogin(email: string) {
+  async function redirectAfterLogin(userId: string, email: string) {
     if (!supabase) {
       navigate('/admin/dashboard');
       return;
     }
-    const { data: adminUser } = await supabase
+    const { data: adminUser, error: adminError } = await supabase
       .from('admin_users')
       .select('role')
-      .or(`email.eq.${email}`)
+      .or(`user_id.eq.${userId},email.eq.${email}`)
       .maybeSingle();
+
+    if (adminError || !adminUser) {
+      await supabase.auth.signOut();
+      setError('Your account is not authorized as a barangay admin.');
+      return;
+    }
+
     if (adminUser?.role === 'medicines_admin') {
       navigate('/admin/medicines');
+    } else if (adminUser?.role === 'agriculture_admin') {
+      navigate('/admin/agriculture/dashboard');
+    } else if (adminUser?.role === 'purok_leader') {
+      navigate('/admin/purok/attendance');
+    } else if (adminUser?.role === 'treasurer') {
+      navigate('/admin/purok/payments');
     } else {
       navigate('/admin/dashboard');
     }
@@ -54,7 +67,7 @@ export default function AdminLogin() {
       return;
     }
 
-    await redirectAfterLogin(loginData.user?.email ?? '');
+    await redirectAfterLogin(loginData.user?.id ?? '', loginData.user?.email ?? '');
   }
 
   return (

@@ -1,9 +1,11 @@
+import { useEffect, useState } from 'react';
 import { NavLink } from 'react-router-dom';
+import { supabase } from '../lib/supabaseClient';
 import type { AdminRole } from './AdminPageShell';
 
 type AdminSidebarProps = {
   role: AdminRole;
-  purok?: string | null;
+  purokId?: number | null;
   onLogout: () => void;
 };
 
@@ -24,7 +26,15 @@ const agriLinks = [
   { to: '/admin/agriculture/downloads', label: 'Downloads' },
 ];
 
-export default function AdminSidebar({ role, purok, onLogout }: AdminSidebarProps) {
+export default function AdminSidebar({ role, purokId, onLogout }: AdminSidebarProps) {
+  const [purokName, setPurokName] = useState('');
+
+  useEffect(() => {
+    if (!purokId || !supabase) return;
+    void supabase.from('puroks').select('name').eq('id', purokId).maybeSingle().then(({ data }) => {
+      if (data) setPurokName((data as { name: string }).name);
+    });
+  }, [purokId]);
 
   const linkClass = ({ isActive }: { isActive: boolean }) =>
     `rounded-lg px-3 py-2 text-sm font-bold transition-colors duration-200 ${isActive ? 'bg-sky-50 text-sky-800' : 'text-slate-700 hover:bg-slate-100 hover:text-sky-800'}`;
@@ -36,7 +46,7 @@ export default function AdminSidebar({ role, purok, onLogout }: AdminSidebarProp
     <aside className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm lg:sticky lg:top-24">
       <p className="font-serif text-2xl font-bold text-slate-950">La Fortuna Admin</p>
       <p className="mt-0.5 text-[11px] font-black uppercase tracking-[0.16em] text-slate-500">
-        {role === 'medicines_admin' ? 'Medicine Manager' : role === 'agriculture_admin' ? 'Agriculture Admin' : role === 'purok_leader' ? `Purok Leader — ${purok ?? ''}` : role === 'treasurer' ? 'Treasurer' : 'Super Admin'}
+        {role === 'medicines_admin' ? 'Medicine Manager' : role === 'agriculture_admin' ? 'Agriculture Admin' : role === 'purok_leader' ? `Purok Leader — ${purokName}` : role === 'treasurer' ? 'Treasurer' : 'Super Admin'}
       </p>
       <div className="mt-6 grid gap-2">
         {role === 'super_admin' ? (
@@ -61,7 +71,10 @@ export default function AdminSidebar({ role, purok, onLogout }: AdminSidebarProp
             ))}
           </div>
         ) : null}
-        {role === 'purok_leader' ? (
+        {role === 'purok_leader' || role === 'super_admin' || role === 'treasurer' ? (
+          <NavLink to="/admin/purok/members" className={linkClass}>Purok Members</NavLink>
+        ) : null}
+        {/* {role === 'purok_leader' ? (
           <>
             <NavLink to="/admin/purok/activities" className={linkClass}>Purok Activities</NavLink>
             <NavLink to="/admin/purok/attendance" className={linkClass}>Mark Attendance</NavLink>
@@ -72,7 +85,7 @@ export default function AdminSidebar({ role, purok, onLogout }: AdminSidebarProp
             <NavLink to="/admin/purok/payments" className={linkClass}>Penalty Payments</NavLink>
             <NavLink to="/admin/purok/clearances" className={linkClass}>Purok Clearances</NavLink>
           </>
-        ) : null}
+        ) : null} */}
         <button type="button" onClick={onLogout} className="rounded-lg px-3 py-2 text-left text-sm font-bold text-red-700 hover:bg-red-50">Logout</button>
       </div>
     </aside>

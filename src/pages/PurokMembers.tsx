@@ -4,25 +4,25 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { supabase } from '../lib/supabaseClient';
 import { useRealtime } from '../lib/useRealtime';
-import type { PurokMember } from '../types';
+import type { Purok, PurokMember } from '../types';
 
-// ─── MemberStats ────────────────────────────────────────────────────────────
-
-function MemberStats({ members }: { members: PurokMember[] }) {
+function MemberStats({ members, isLeader, purokName }: { members: PurokMember[]; isLeader: boolean; purokName: string }) {
   const total = members.length;
-  const puroks = [...new Set(members.map((m) => m.purok))].sort();
+  const purokNames = [...new Set(members.map((m) => m.puroks?.name ?? '').filter(Boolean))].sort();
 
   return (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
       <div className="card text-center">
-        <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Total Members</p>
+        <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">
+          {isLeader ? `${purokName} Members` : 'Total Members'}
+        </p>
         <p className="mt-2 font-serif text-3xl font-bold text-slate-950">{total}</p>
       </div>
-      {puroks.map((purok) => {
-        const count = members.filter((m) => m.purok === purok).length;
+      {isLeader ? null : purokNames.map((name) => {
+        const count = members.filter((m) => m.puroks?.name === name).length;
         return (
-          <div key={purok} className="card text-center">
-            <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">{purok}</p>
+          <div key={name} className="card text-center">
+            <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">{name}</p>
             <p className="mt-2 font-serif text-3xl font-bold text-sky-700">{count}</p>
           </div>
         );
@@ -31,58 +31,64 @@ function MemberStats({ members }: { members: PurokMember[] }) {
   );
 }
 
-// ─── MemberCard ─────────────────────────────────────────────────────────────
-
-function MemberCard({
+function MemberRow({
   member,
+  index,
   onEdit,
   onDelete,
 }: {
   member: PurokMember;
+  index: number;
   onEdit: () => void;
   onDelete: () => void;
 }) {
   return (
-    <div className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition-all duration-200 hover:-translate-y-1 hover:shadow-lg">
-      <div className="flex flex-1 flex-col justify-between p-5">
-        <div>
-          <div className="flex items-start justify-between gap-3">
-            <p className="text-base font-black text-slate-900 leading-tight">{member.full_name}</p>
-            <span className="shrink-0 rounded-full bg-sky-50 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide ring-1 ring-sky-200 text-sky-800">{member.purok}</span>
-          </div>
-          <div className="mt-2 flex flex-wrap items-center gap-2">
-            {member.is_active ? (
-              <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide ring-1 ring-emerald-200 text-emerald-800">Active</span>
-            ) : (
-              <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-[10px] font-bold text-red-700 ring-1 ring-red-200">Inactive</span>
-            )}
-            {member.contact_number ? <span className="text-xs text-slate-400">{member.contact_number}</span> : null}
-          </div>
-        </div>
-
-        <div className="mt-5 flex gap-2 border-t border-slate-100 pt-4">
-          <button type="button" onClick={onEdit} className="inline-flex min-h-9 flex-1 items-center justify-center rounded-lg bg-sky-100 px-3 py-2 text-xs font-black text-sky-800 transition-colors duration-200 hover:bg-sky-200">
+    <tr className="border-b border-slate-100 transition-colors hover:bg-sky-50/50">
+      <td className="px-4 py-3 text-center font-mono text-xs text-slate-400">{index + 1}</td>
+      <td className="px-4 py-3">
+        <p className="font-bold text-slate-900">{member.full_name}</p>
+      </td>
+      <td className="hidden px-4 py-3 sm:table-cell">
+        <span className="rounded-full bg-sky-50 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide ring-1 ring-sky-200 text-sky-800">{member.puroks?.name ?? '—'}</span>
+      </td>
+      <td className="hidden px-4 py-3 sm:table-cell">
+        {member.contact_number || <span className="text-slate-300">—</span>}
+      </td>
+      <td className="px-4 py-3 text-center">
+        {member.is_active ? (
+          <span className="rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-black uppercase tracking-wide ring-1 ring-emerald-200 text-emerald-800">Active</span>
+        ) : (
+          <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-[10px] font-bold text-red-700 ring-1 ring-red-200">Inactive</span>
+        )}
+      </td>
+      <td className="px-4 py-3 text-center">
+        <div className="flex items-center justify-center gap-2">
+          <button type="button" onClick={onEdit} className="rounded-lg bg-sky-100 px-3 py-1.5 text-xs font-black text-sky-800 transition-colors duration-200 hover:bg-sky-200">
             Edit
           </button>
-          <button type="button" onClick={onDelete} className="inline-flex min-h-9 flex-1 items-center justify-center rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-700 transition-colors duration-200 hover:bg-red-100">
+          <button type="button" onClick={onDelete} className="rounded-lg bg-red-50 px-3 py-1.5 text-xs font-bold text-red-700 transition-colors duration-200 hover:bg-red-100">
             Delete
           </button>
         </div>
-      </div>
-    </div>
+      </td>
+    </tr>
   );
 }
-
-// ─── MemberFormModal ────────────────────────────────────────────────────────
 
 function MemberFormModal({
   open,
   editing,
+  purokList,
+  isLeader,
+  leaderPurokId,
   onClose,
   onSave,
 }: {
   open: boolean;
   editing: PurokMember | null;
+  purokList: Purok[];
+  isLeader: boolean;
+  leaderPurokId: number | null;
   onClose: () => void;
   onSave: (event: FormEvent<HTMLFormElement>) => Promise<void>;
 }) {
@@ -93,6 +99,8 @@ function MemberFormModal({
   }, [open]);
 
   if (!open) return null;
+
+  const selectedId = leaderPurokId ?? editing?.purok_id ?? '';
 
   return (
     <div className="fixed inset-0 z-50 grid place-items-center overflow-y-auto bg-slate-950/60 px-4 py-8 backdrop-blur-sm" onClick={onClose} onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }} role="dialog" aria-modal="true" aria-label={editing ? 'Edit member' : 'Add member'}>
@@ -105,26 +113,38 @@ function MemberFormModal({
         </div>
 
         <div className="grid gap-5 px-6 py-6">
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-4 sm:grid-cols-3">
             <div className="grid gap-1.5">
-              <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Full Name</label>
-              <input name="full_name" required defaultValue={editing?.full_name ?? ''} placeholder="Full name" className="input" />
+              <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">First Name</label>
+              <input name="first_name" required defaultValue={editing?.first_name ?? ''} placeholder="First name" className="input" />
             </div>
             <div className="grid gap-1.5">
-              <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Purok</label>
-              <input name="purok" required defaultValue={editing?.purok ?? ''} placeholder="Purok" className="input" />
+              <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Middle Name</label>
+              <input name="middle_name" defaultValue={editing?.middle_name ?? ''} placeholder="Optional" className="input" />
+            </div>
+            <div className="grid gap-1.5">
+              <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Last Name</label>
+              <input name="last_name" required defaultValue={editing?.last_name ?? ''} placeholder="Last name" className="input" />
             </div>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="grid gap-1.5">
+              <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Purok</label>
+              <select name="purok_id" required value={String(selectedId)} disabled={isLeader} className="input normal-case tracking-normal">
+                <option value="">Select purok...</option>
+                {purokList.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
+            </div>
+            <div className="grid gap-1.5">
               <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Contact Number</label>
               <input name="contact_number" defaultValue={editing?.contact_number ?? ''} placeholder="Optional" className="input" />
             </div>
-            <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
-              <input type="checkbox" name="is_active" defaultChecked={editing?.is_active ?? true} id="is-active" className="h-5 w-5 rounded border-slate-300 text-sky-700 focus:ring-sky-500" />
-              <label htmlFor="is-active" className="text-sm font-bold text-slate-700">Active</label>
-            </div>
+          </div>
+
+          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
+            <input type="checkbox" name="is_active" defaultChecked={editing?.is_active ?? true} id="is-active" className="h-5 w-5 rounded border-slate-300 text-sky-700 focus:ring-sky-500" />
+            <label htmlFor="is-active" className="text-sm font-bold text-slate-700">Active</label>
           </div>
         </div>
 
@@ -137,8 +157,6 @@ function MemberFormModal({
   );
 }
 
-// ─── Main Page ──────────────────────────────────────────────────────────────
-
 export default function PurokMembers() {
   const [members, setMembers] = useState<PurokMember[]>([]);
   const [editing, setEditing] = useState<PurokMember | null>(null);
@@ -148,16 +166,62 @@ export default function PurokMembers() {
   const [notice, setNotice] = useState('');
   const [deleteTarget, setDeleteTarget] = useState<PurokMember | null>(null);
   const [search, setSearch] = useState('');
+  const [purokList, setPurokList] = useState<Purok[]>([]);
+  const [leaderPurokId, setLeaderPurokId] = useState<number | null>(null);
+  const [isLeader, setIsLeader] = useState(false);
 
-  useEffect(() => { void load(); }, []);
-  useRealtime('purok_members', useCallback(() => { void load(); }, []));
+  useEffect(() => {
+    if (!supabase) { void loadPuroks().then(() => load()); return; }
+    async function init() {
+      try {
+        await loadPuroks();
+        const { data: session } = await supabase!.auth.getSession();
+        if (session.session) {
+          const { data: admin } = await supabase!
+            .from('admin_users')
+            .select('role, purok_id')
+            .or(`user_id.eq.${session.session.user.id},email.eq.${session.session.user.email}`)
+            .maybeSingle();
+          if (admin?.role === 'purok_leader' && admin.purok_id) {
+            setLeaderPurokId(admin.purok_id);
+            setIsLeader(true);
+            await load(admin.purok_id);
+            return;
+          }
+        }
+        await load();
+      } catch (e) {
+        setError('Failed to load members: ' + String(e));
+      }
+    }
+    void init();
+  }, []);
 
-  async function load() {
+  useRealtime('purok_members', useCallback(() => { void load(leaderPurokId || undefined); }, [leaderPurokId]));
+
+  async function loadPuroks() {
+    if (!supabase) return;
+    try {
+      const { data, error } = await supabase.from('puroks').select('*').order('id', { ascending: true });
+      if (error) console.error('loadPuroks error:', error);
+      setPurokList((data ?? []) as Purok[]);
+    } catch (e) {
+      console.error('loadPuroks catch:', e);
+    }
+  }
+
+  async function load(purokFilterId?: number) {
     if (!supabase) return;
     setLoading(true);
-    const { data, error: fetchError } = await supabase.from('purok_members').select('*').order('full_name', { ascending: true }).limit(200);
-    if (fetchError) setError(fetchError.message);
-    setMembers((data ?? []) as PurokMember[]);
+    try {
+      let query = supabase.from('purok_members').select('*, puroks(name)');
+      if (purokFilterId) query = query.eq('purok_id', purokFilterId);
+      const { data, error: fetchError } = await query.order('full_name', { ascending: true });
+      if (fetchError) setError(fetchError.message);
+      setMembers((data ?? []) as PurokMember[]);
+    } catch (e) {
+      setError(String(e));
+    }
     setLoading(false);
   }
 
@@ -168,9 +232,18 @@ export default function PurokMembers() {
     const formElement = event.currentTarget;
     const fd = new FormData(formElement);
 
+    const first_name = String(fd.get('first_name'));
+    const middle_name = String(fd.get('middle_name') || '') || null;
+    const last_name = String(fd.get('last_name'));
+    const full_name = middle_name ? `${first_name} ${middle_name} ${last_name}` : `${first_name} ${last_name}`;
+    const purok_id = leaderPurokId || Number(fd.get('purok_id')) || null;
+
     const payload = {
-      full_name: String(fd.get('full_name')),
-      purok: String(fd.get('purok')),
+      first_name,
+      middle_name,
+      last_name,
+      full_name,
+      purok_id,
       contact_number: String(fd.get('contact_number') || '') || null,
       is_active: fd.get('is_active') === 'on',
     };
@@ -183,7 +256,7 @@ export default function PurokMembers() {
     setEditing(null);
     setModalOpen(false);
     formElement.reset();
-    await load();
+    await load(leaderPurokId || undefined);
   }
 
   async function remove() {
@@ -192,7 +265,7 @@ export default function PurokMembers() {
     if (deleteError) { setError(deleteError.message); return; }
     setDeleteTarget(null);
     setNotice('Member deleted.');
-    await load();
+    await load(leaderPurokId || undefined);
   }
 
   function openAddModal() {
@@ -213,7 +286,7 @@ export default function PurokMembers() {
   const filtered = members.filter(
     (m) =>
       m.full_name.toLowerCase().includes(search.toLowerCase()) ||
-      m.purok.toLowerCase().includes(search.toLowerCase()),
+      (m.puroks?.name ?? '').toLowerCase().includes(search.toLowerCase()),
   );
 
   return (
@@ -221,12 +294,13 @@ export default function PurokMembers() {
       {error ? <p className="rounded-lg bg-red-50 p-4 text-sm font-bold text-red-800">{error}</p> : null}
       {notice ? <p className="rounded-lg bg-emerald-50 p-4 text-sm font-bold text-emerald-800">{notice}</p> : null}
 
-      {/* Stats */}
-      <MemberStats members={members} />
+      <MemberStats members={members} isLeader={isLeader} purokName={purokList.find((p) => p.id === leaderPurokId)?.name ?? ''} />
 
-      {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div className="flex flex-wrap items-center gap-3">
+          {isLeader ? (
+            <span className="rounded-full bg-sky-50 px-3 py-1.5 text-sm font-black uppercase tracking-[0.1em] text-sky-800 ring-1 ring-sky-200">{purokList.find((p) => p.id === leaderPurokId)?.name}</span>
+          ) : null}
           <input
             type="search"
             placeholder="Search by name or purok..."
@@ -241,7 +315,6 @@ export default function PurokMembers() {
         </button>
       </div>
 
-      {/* Grid */}
       {loading ? <LoadingSpinner label="Loading members" /> : filtered.length === 0 ? (
         <div className="rounded-2xl border-2 border-dashed border-slate-200 px-6 py-16 text-center">
           <span className="inline-flex h-16 w-16 items-center justify-center rounded-full bg-slate-100 text-slate-400">
@@ -253,27 +326,43 @@ export default function PurokMembers() {
           </p>
         </div>
       ) : (
-        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-          {filtered.map((item) => (
-            <MemberCard
-              key={item.id}
-              member={item}
-              onEdit={() => openEditModal(item)}
-              onDelete={() => setDeleteTarget(item)}
-            />
-          ))}
+        <div className="overflow-x-auto rounded-2xl border border-slate-200">
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b border-slate-200 bg-slate-100 text-xs font-black uppercase tracking-[0.1em] text-slate-600">
+                <th className="w-12 px-4 py-3 text-center">#</th>
+                <th className="px-4 py-3">Full Name</th>
+                <th className="hidden px-4 py-3 sm:table-cell">Purok</th>
+                <th className="hidden px-4 py-3 sm:table-cell">Contact</th>
+                <th className="px-4 py-3 text-center">Status</th>
+                <th className="w-32 px-4 py-3 text-center">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filtered.map((item, index) => (
+                <MemberRow
+                  key={item.id}
+                  member={item}
+                  index={index}
+                  onEdit={() => openEditModal(item)}
+                  onDelete={() => setDeleteTarget(item)}
+                />
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
-      {/* Modal */}
       <MemberFormModal
         open={modalOpen}
         editing={editing}
+        purokList={purokList}
+        isLeader={isLeader}
+        leaderPurokId={leaderPurokId}
         onClose={closeModal}
         onSave={save}
       />
 
-      {/* Delete confirmation */}
       <ConfirmDialog
         open={Boolean(deleteTarget)}
         title="Delete Member?"
