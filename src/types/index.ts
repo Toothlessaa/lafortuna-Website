@@ -463,6 +463,7 @@ export type CertificateField = {
   placeholder?: string;
   options?: { label: string; value: string }[];
   showWhen?: { field: string; value: string };
+  readOnly?: boolean;
 };
 
 export type CertificateTemplate = {

@@ -28,7 +28,7 @@ export const CERTIFICATE_FIELD_CONFIGS: Record<string, CertificateField[]> = {
     },
     { name: 'ctc_number', label: 'CTC Number', type: 'text', required: false, placeholder: 'e.g. 12345678' },
     { name: 'ctc_issue_date', label: 'CTC Issue Date', type: 'date', required: false },
-    { name: 'ctc_issue_place', label: 'CTC Issue Place', type: 'text', required: false, placeholder: 'e.g. Impasugong, Bukidnon' },
+    { name: 'ctc_issue_place', label: 'CTC Issue Place', type: 'text', required: false, placeholder: 'La Fortuna, Impasugong, Bukidnon' },
     {
       name: 'purpose', label: 'Purpose', type: 'select', required: true,
       options: [
@@ -65,20 +65,7 @@ export const CERTIFICATE_FIELD_CONFIGS: Record<string, CertificateField[]> = {
         { label: 'Separated', value: 'Separated' },
       ],
     },
-    {
-      name: 'citizenship', label: 'Citizenship', type: 'select', required: false,
-      options: [
-        { label: 'Select Citizenship', value: '' },
-        { label: 'Filipino', value: 'Filipino' },
-        { label: 'American', value: 'American' },
-        { label: 'British', value: 'British' },
-        { label: 'Canadian', value: 'Canadian' },
-        { label: 'Chinese', value: 'Chinese' },
-        { label: 'Japanese', value: 'Japanese' },
-        { label: 'Korean', value: 'Korean' },
-        { label: 'Other', value: 'Other' },
-      ],
-    },
+    { name: 'citizenship', label: 'Citizenship', type: 'text', required: false, placeholder: 'Filipino', readOnly: true },
     { name: 'requestor_address', label: 'Complete Address', type: 'text', required: true, placeholder: 'e.g. Purok 2, La Fortuna, Impasugong, Bukidnon' },
     {
       name: 'purpose', label: 'Purpose', type: 'select', required: true,
@@ -122,7 +109,7 @@ export const CERTIFICATE_FIELD_CONFIGS: Record<string, CertificateField[]> = {
     { name: 'requestor_name', label: 'Requestor / Business Owner Name', type: 'text', required: true, placeholder: 'e.g. Juan Dela Cruz' },
     { name: 'ctc_number', label: 'Community Tax Certificate Number', type: 'text', required: false, placeholder: 'e.g. 12345678' },
     { name: 'ctc_issue_date', label: 'CTC Issue Date', type: 'date', required: false },
-    { name: 'ctc_issue_place', label: 'CTC Issue Place', type: 'text', required: false, placeholder: 'e.g. Impasugong, Bukidnon' },
+    { name: 'ctc_issue_place', label: 'CTC Issue Place', type: 'text', required: false, placeholder: 'La Fortuna, Impasugong, Bukidnon' },
     { name: 'business_name', label: 'Business Name', type: 'text', required: true, placeholder: 'e.g. Dela Cruz Sari-Sari Store' },
     {
       name: 'business_type', label: 'Business Type', type: 'select', required: false,

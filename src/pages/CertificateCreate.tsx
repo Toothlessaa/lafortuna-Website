@@ -196,6 +196,9 @@ export default function CertificateCreate() {
     fieldsToUse.forEach((f) => {
       defaults[f.name] = '';
     });
+    defaults['document_fee'] = '30';
+    defaults['ctc_issue_place'] = 'La Fortuna, Impasugong, Bukidnon';
+    defaults['citizenship'] = 'Filipino';
     setFormData(defaults);
     setFieldErrors({});
   }

@@ -53,13 +53,24 @@ export default function CertificateFormFields({ fields, formData, onChange, erro
 
     if (field.type === 'date') {
       return (
-        <input
-          type="date"
-          className={`${baseClass} min-w-[200px] cursor-pointer`}
-          value={value}
-          onChange={(e) => handleChange(field.name, e.target.value)}
-          placeholder={field.placeholder}
-        />
+        <div className="flex items-center gap-2">
+          <input
+            type="date"
+            className={`${baseClass} min-w-[200px] cursor-pointer`}
+            value={value}
+            onChange={(e) => handleChange(field.name, e.target.value)}
+            placeholder={field.placeholder}
+          />
+          {field.name === 'ctc_issue_date' && (
+            <button
+              type="button"
+              onClick={() => handleChange(field.name, new Date().toISOString().split('T')[0])}
+              className="flex-shrink-0 rounded-lg border border-emerald-300 px-3 py-2.5 text-xs font-bold text-emerald-700 hover:bg-emerald-50"
+            >
+              Today
+            </button>
+          )}
+        </div>
       );
     }
 
@@ -198,6 +209,7 @@ export default function CertificateFormFields({ fields, formData, onChange, erro
         value={value}
         onChange={(e) => handleChange(field.name, e.target.value)}
         placeholder={field.placeholder}
+        readOnly={field.readOnly || undefined}
       />
     );
   }
