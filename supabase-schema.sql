@@ -506,7 +506,8 @@ alter table public.document_requests
   add column if not exists payment_notes text,
   add column if not exists payment_verified_at timestamp,
   add column if not exists payment_verified_by uuid references auth.users(id),
-  add column if not exists or_image_url text;
+  add column if not exists or_image_url text,
+  add column if not exists or_issued boolean not null default false;
 
 do $$
 begin
@@ -638,6 +639,7 @@ returns table (
   payment_status text,
   payment_method text,
   fee_amount numeric,
+  or_issued boolean,
   or_image_url text
 )
 language sql
@@ -654,6 +656,7 @@ as $$
     dr.payment_status,
     dr.payment_method,
     dr.fee_amount,
+    dr.or_issued,
     dr.or_image_url
   from public.document_requests dr
   where (
@@ -715,6 +718,52 @@ begin
   add constraint admin_users_role_check
   check (role in ('super_admin', 'medicines_admin', 'agriculture_admin', 'purok_leader', 'treasurer'));
 end $$;
+
+create table if not exists public.barangay_stats (
+  id uuid primary key default gen_random_uuid(),
+  population integer not null default 0,
+  updated_at timestamp default now(),
+  updated_by uuid references auth.users(id)
+);
+
+-- Seed initial row
+insert into public.barangay_stats (population) values (4919)
+on conflict (id) do nothing;
+
+create table if not exists public.households (
+  id bigserial primary key,
+  household_code text unique not null,
+  sitio text not null,
+  purok text not null,
+  household_no integer not null,
+  barangay text,
+  municipality text,
+  province text,
+  created_at timestamptz default now(),
+  unique (sitio, purok, household_no)
+);
+
+create table if not exists public.residents (
+  id bigserial primary key,
+  household_id bigint not null references public.households(id) on delete cascade,
+  last_name text,
+  first_name text,
+  middle_name text,
+  extension_name text,
+  place_of_birth text,
+  date_of_birth date,
+  age integer,
+  sex text,
+  civil_status text,
+  citizenship text,
+  occupation text,
+  category text,
+  created_at timestamptz default now()
+);
+
+create index if not exists idx_residents_household_id on public.residents(household_id);
+create index if not exists idx_residents_age on public.residents(age);
+create index if not exists idx_residents_sex on public.residents(sex);
 
 -- Seed medicines by running supabase-medicine-seed.sql
 

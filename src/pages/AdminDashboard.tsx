@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import AdminPageShell from '../components/AdminPageShell';
+import CameraCapture from '../components/CameraCapture';
 import ConfirmDialog from '../components/ConfirmDialog';
 import LoadingSpinner from '../components/LoadingSpinner';
 import StatusBadge from '../components/StatusBadge';
@@ -27,6 +29,7 @@ const filters: Array<{ value: FilterValue; label: string }> = [
 ];
 
 export default function AdminDashboard() {
+  const navigate = useNavigate();
   const [requests, setRequests] = useState<DocumentRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -44,6 +47,10 @@ export default function AdminDashboard() {
   const [rejectTarget, setRejectTarget] = useState<RejectTarget | null>(null);
   const [releaseTarget, setReleaseTarget] = useState<DocumentRequest | null>(null);
   const [releaseUploading, setReleaseUploading] = useState(false);
+  const [orIssueTarget, setOrIssueTarget] = useState<DocumentRequest | null>(null);
+  const [orIssueUploading, setOrIssueUploading] = useState(false);
+  const [orFile, setOrFile] = useState<File | null>(null);
+  const [showCamera, setShowCamera] = useState(false);
   const [filter, setFilter] = useState<FilterValue>('all');
 
   useEffect(() => {
@@ -225,6 +232,50 @@ export default function AdminDashboard() {
     setNotice(orImageUrl ? 'Document released successfully with OR.' : 'Document released successfully.');
   }
 
+  function handleGenerateCertificate(request: DocumentRequest) {
+    const typeMap: Record<string, string> = {
+      'Barangay Clearance': 'BARANGAY_CLEARANCE',
+      'Certificate of Indigency': 'INDIGENCY',
+      'Business Clearance': 'BUSINESS_CLEARANCE',
+    };
+    const typeCode = typeMap[request.document_type] || '';
+    navigate(`/admin/certificates/create?type=${typeCode}`);
+  }
+
+  async function handleIssueOr() {
+    if (!supabase || !orIssueTarget) return;
+    setOrIssueUploading(true);
+    setError('');
+
+    let orImageUrl: string | null = null;
+
+    if (orFile) {
+      const ext = orFile.name.split('.').pop() ?? 'jpg';
+      const filePath = `or-${orIssueTarget.id}-${Date.now()}.${ext}`;
+      const { error: uploadError } = await supabase.storage.from(orImagesBucket).upload(filePath, orFile);
+      if (uploadError) { setError(uploadError.message); setOrIssueUploading(false); return; }
+      const { data: publicUrlData } = supabase.storage.from(orImagesBucket).getPublicUrl(filePath);
+      orImageUrl = publicUrlData.publicUrl;
+    }
+
+    const { error: updateError } = await supabase
+      .from('document_requests')
+      .update({ or_issued: true, ...(orImageUrl ? { or_image_url: orImageUrl } : {}) })
+      .eq('id', orIssueTarget.id);
+
+    setOrIssueUploading(false);
+    if (updateError) { setError(updateError.message); return; }
+
+    setRequests((items) =>
+      items.map((item) =>
+        item.id === orIssueTarget.id ? { ...item, or_issued: true, ...(orImageUrl ? { or_image_url: orImageUrl } : {}) } : item,
+      ),
+    );
+    setOrIssueTarget(null);
+    setOrFile(null);
+    setNotice('OR marked as issued.');
+  }
+
   async function deleteRequest() {
     if (!supabase || !requestToDelete) return;
     const id = requestToDelete.id;
@@ -276,22 +327,22 @@ export default function AdminDashboard() {
   };
 
   return (
-    <AdminPageShell title="Document Requests">
+    <AdminPageShell title="Dashboard">
       {error ? (
-        <p className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-800" role="alert">
+        <p className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-800" role="alert">
           {error}
         </p>
       ) : null}
       {notice ? (
-        <p className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm font-bold text-emerald-800" role="status">
+        <p className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm font-bold text-emerald-800" role="status">
           {notice}
         </p>
       ) : null}
 
-      <section className="card grid gap-4">
+      <section className="grid gap-4">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <h2 className="text-xl font-black">Resident Requests</h2>
+            <h2 className="text-xl font-black text-slate-900">Resident Requests</h2>
             <p className="mt-1 text-sm text-slate-600">Verify payments, view uploaded proofs, and update request status. Auto-refreshes when residents submit new requests.</p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -304,7 +355,7 @@ export default function AdminDashboard() {
           </div>
         </div>
 
-        <div className="-mx-1 flex flex-wrap gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Filter requests by status">
+        <div className="-mx-1 flex flex-nowrap gap-1.5 overflow-x-auto px-1 pb-1 sm:flex-wrap" role="tablist" aria-label="Filter requests by status">
           {filters.map((item) => {
             const active = filter === item.value;
             const count = counts[item.value];
@@ -330,15 +381,15 @@ export default function AdminDashboard() {
       </section>
 
       {loading ? (
-        <LoadingSpinner label="Loading requests" />
+        <LoadingSpinner label="Loading requests" variant="card" />
       ) : filteredRequests.length === 0 ? (
-        <section className="card grid gap-2 py-10 text-center">
+        <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm">
           <p className="text-base font-black text-slate-950">No requests match this filter</p>
-          <p className="text-sm text-slate-600">Try a different filter or wait for new submissions.</p>
+          <p className="mt-1 text-sm text-slate-600">Try a different filter or wait for new submissions.</p>
         </section>
       ) : (
         <>
-          <div className="flex items-center gap-2 text-sm text-slate-700">
+          <div className="mt-4 flex items-center gap-2 text-sm text-slate-700">
             <input
               type="checkbox"
               checked={selectedRequestIds.length === filteredRequests.length && filteredRequests.length > 0}
@@ -349,7 +400,7 @@ export default function AdminDashboard() {
             <span>Select all visible ({filteredRequests.length})</span>
           </div>
 
-          <ul className="grid gap-3" role="list">
+          <ul className="mt-3 grid gap-3" role="list">
             {filteredRequests.map((request) => (
               <RequestCard
                 key={request.id}
@@ -359,11 +410,13 @@ export default function AdminDashboard() {
                 lockState={isStatusLocked(request)}
                 onUpdateStatus={(status) => updateRequestStatus(request.id, status)}
                 onRelease={() => setReleaseTarget(request)}
+                onIssueOr={() => setOrIssueTarget(request)}
                 onConfirmPayment={() => confirmPayment(request)}
                 onRejectPayment={() => setRejectTarget({ request, reason: '' })}
                 onViewProof={() => openProof(request)}
                 onViewValidId={() => openValidId(request)}
                 onDelete={() => setRequestToDelete(request)}
+                onGenerateCertificate={() => handleGenerateCertificate(request)}
                 actionLoading={actionLoadingId === request.id}
               />
             ))}
@@ -450,6 +503,69 @@ export default function AdminDashboard() {
         </div>
       ) : null}
 
+      {orIssueTarget ? (
+        <div className="fixed inset-0 z-[80] grid place-items-center bg-slate-950/60 px-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="dashboard-or-issue-title">
+          <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <h2 id="dashboard-or-issue-title" className="font-serif text-2xl font-bold text-slate-950">Issue Official Receipt</h2>
+            <p className="mt-3 text-sm leading-6 text-slate-600">
+              Mark that an OR has been issued for <span className="font-bold">{orIssueTarget.full_name}</span>.
+              Optionally upload or take a photo of the OR.
+            </p>
+            <div className="mt-4 rounded-2xl border border-slate-200 bg-slate-50/60 p-3 text-sm">
+              <p><span className="font-bold">Document:</span> {orIssueTarget.document_type}</p>
+              <p><span className="font-bold">Fee:</span> PHP {orIssueTarget.fee_amount?.toFixed(2)}</p>
+            </div>
+
+            <div className="mt-5 grid gap-3">
+              <p className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Attach OR Image — optional</p>
+
+              <input type="file" accept="image/*" onChange={(e) => setOrFile(e.target.files?.[0] ?? null)} className="hidden" id="dashboard-or-upload" />
+
+              <div className="flex flex-wrap gap-2">
+                <label htmlFor="dashboard-or-upload" className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition-colors duration-200 hover:bg-slate-50">
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path d="M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2M7 10l5 5 5-5M12 15V3" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                  Upload
+                </label>
+                <button type="button" onClick={() => setShowCamera(true)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 transition-colors duration-200 hover:bg-slate-50">
+                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path d="M3 9a2 2 0 0 1 2-2h.93a2 2 0 0 0 1.664-.89l.812-1.22A2 2 0 0 1 10.07 4h3.86a2 2 0 0 1 1.664.89l.812 1.22A2 2 0 0 0 18.07 7H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V9Z" strokeLinecap="round" strokeLinejoin="round"/><circle cx="12" cy="13" r="3" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                  Take Photo
+                </button>
+                {orFile ? (
+                  <button type="button" onClick={() => setOrFile(null)} className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-red-200 bg-white px-3 py-2 text-xs font-bold text-red-700 transition-colors duration-200 hover:bg-red-50">
+                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path d="M18 6 6 18M6 6l12 12" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                    Remove
+                  </button>
+                ) : null}
+              </div>
+
+              {orFile ? (
+                <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-3">
+                  <img src={URL.createObjectURL(orFile)} alt="Preview" className="h-12 w-12 rounded-lg object-cover ring-1 ring-slate-200" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-slate-800 truncate">{orFile.name}</p>
+                    <p className="text-xs text-slate-500">{(orFile.size / 1024).toFixed(1)} KB</p>
+                  </div>
+                </div>
+              ) : null}
+            </div>
+
+            <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+              <button type="button" onClick={() => { setOrIssueTarget(null); setOrFile(null); }} className="btn-secondary">Cancel</button>
+              <button type="button" disabled={orIssueUploading} onClick={handleIssueOr} className="inline-flex min-h-11 items-center justify-center rounded-xl bg-emerald-700 px-5 py-3 text-sm font-bold text-white transition-colors duration-200 hover:bg-emerald-800 disabled:bg-slate-400">
+                {orIssueUploading ? 'Uploading...' : 'Issue OR'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {showCamera ? (
+        <CameraCapture
+          onCapture={(file) => { setOrFile(file); setShowCamera(false); }}
+          onClose={() => setShowCamera(false)}
+        />
+      ) : null}
+
       {proofTarget ? (
         <ProofViewer
           request={proofTarget}
@@ -471,6 +587,8 @@ export default function AdminDashboard() {
   );
 }
 
+/* ─── Request Card ─── */
+
 type RequestCardProps = {
   request: DocumentRequest;
   selected: boolean;
@@ -479,11 +597,13 @@ type RequestCardProps = {
   onToggleSelect: () => void;
   onUpdateStatus: (status: RequestStatus) => void;
   onRelease: () => void;
+  onIssueOr: () => void;
   onConfirmPayment: () => void;
   onRejectPayment: () => void;
   onViewProof: () => void;
   onViewValidId: () => void;
   onDelete: () => void;
+  onGenerateCertificate: () => void;
 };
 
 function RequestCard({
@@ -494,11 +614,13 @@ function RequestCard({
   onToggleSelect,
   onUpdateStatus,
   onRelease,
+  onIssueOr,
   onConfirmPayment,
   onRejectPayment,
   onViewProof,
   onViewValidId,
   onDelete,
+  onGenerateCertificate,
 }: RequestCardProps) {
   const hasPayment = request.payment_status !== 'not_applicable';
   const isPaymentPending = request.payment_status === 'pending_verification';
@@ -506,8 +628,8 @@ function RequestCard({
 
   return (
     <li
-      className={`relative rounded-3xl border bg-[var(--surface-card)] p-4 shadow-sm shadow-slate-900/[0.04] transition-shadow duration-200 hover:shadow-md sm:p-5 ${
-        isPaymentPending ? 'border-amber-300/70 ring-1 ring-amber-200/60' : isPaymentRejected ? 'border-red-300/70 ring-1 ring-red-200/60' : 'border-[var(--border-line)]'
+      className={`relative rounded-3xl border bg-white p-4 shadow-sm shadow-slate-900/[0.04] transition-shadow duration-200 hover:shadow-md sm:p-5 ${
+        isPaymentPending ? 'border-amber-300/70 ring-1 ring-amber-200/60' : isPaymentRejected ? 'border-red-300/70 ring-1 ring-red-200/60' : 'border-slate-200'
       }`}
     >
       <div className="grid gap-4">
@@ -532,13 +654,13 @@ function RequestCard({
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <div className="rounded-2xl border border-[var(--border-line)] bg-[var(--surface-subtle)] p-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3">
             <p className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-500">Document</p>
             <p className="mt-1 text-sm font-black text-slate-950">{request.document_type}</p>
             <p className="mt-1 text-xs text-slate-600">Purpose: {request.purpose}</p>
           </div>
-          <div className="rounded-2xl border border-[var(--border-line)] bg-[var(--surface-subtle)] p-3">
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3">
             <p className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-500">Valid ID</p>
             <div className="mt-1 flex items-center gap-2">
               {request.valid_id_url ? (
@@ -577,13 +699,20 @@ function RequestCard({
                   <StatusBadge kind="payment" status={request.payment_status} />
                   {request.payment_method ? (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-slate-700 ring-1 ring-slate-200">
-                      {PAYMENT_METHODS[request.payment_method as PaymentMethod].label}
+                      {PAYMENT_METHODS[request.payment_method as PaymentMethod]?.label ?? request.payment_method}
                     </span>
                   ) : null}
                   {request.fee_amount ? (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-white px-2.5 py-0.5 text-xs font-bold text-slate-700 ring-1 ring-slate-200">
                       PHP {request.fee_amount.toFixed(2)}
                     </span>
+                  ) : null}
+                  {request.payment_status === 'paid' ? (
+                    request.or_issued ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">OR Issued</span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-800">OR Pending</span>
+                    )
                   ) : null}
                 </div>
                 {request.payment_notes && isPaymentRejected ? (
@@ -592,21 +721,33 @@ function RequestCard({
                   </p>
                 ) : null}
               </div>
-              {request.proof_of_payment_url ? (
-                <button
-                  type="button"
-                  onClick={onViewProof}
-                  className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--civic-blue)] px-4 py-2 text-xs font-black text-white shadow-sm transition-colors duration-200 hover:bg-[var(--civic-teal)]"
-                >
-                  <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-                    <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                  View proof
-                </button>
-              ) : (
-                <span className="text-xs text-slate-600">No proof uploaded</span>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {request.proof_of_payment_url ? (
+                  <button
+                    type="button"
+                    onClick={onViewProof}
+                    className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--civic-blue)] px-4 py-2 text-xs font-black text-white shadow-sm transition-colors duration-200 hover:bg-[var(--civic-teal)]"
+                  >
+                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                      <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                    View proof
+                  </button>
+                ) : (
+                  <span className="text-xs text-slate-600">No proof uploaded</span>
+                )}
+                {request.payment_status === 'paid' && !request.or_issued ? (
+                  <button
+                    type="button"
+                    onClick={onIssueOr}
+                    className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-amber-200 bg-white px-3 py-2 text-xs font-black text-amber-800 transition-colors duration-200 hover:bg-amber-50"
+                  >
+                    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path d="M9 12h6m-6 4h6m2 5H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5.586a1 1 0 0 1 .707.293l5.414 5.414a1 1 0 0 1 .293.707V19a2 2 0 0 1-2 2Z" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                    Issue OR
+                  </button>
+                ) : null}
+              </div>
             </div>
 
             {isPaymentPending ? (
@@ -640,7 +781,7 @@ function RequestCard({
           </div>
         )}
 
-        <div className="rounded-2xl border border-[var(--border-line)] bg-[var(--surface-subtle)] p-3">
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <p className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-500">Request status</p>
@@ -680,21 +821,35 @@ function RequestCard({
 
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-slate-500">ID: <span className="font-mono">{request.id.slice(0, 8)}</span></p>
-          <button
-            type="button"
-            onClick={onDelete}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold text-red-700 transition-colors duration-200 hover:bg-red-50"
-          >
-            <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14Z" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            Delete
-          </button>
+          <div className="flex gap-1.5">
+            <button
+              type="button"
+              onClick={onGenerateCertificate}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold text-white transition-colors duration-200 hover:bg-emerald-700"
+            >
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" strokeLinecap="round" strokeLinejoin="round"/>
+              </svg>
+              Generate Certificate
+            </button>
+            <button
+              type="button"
+              onClick={onDelete}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 py-2 text-xs font-bold text-red-700 transition-colors duration-200 hover:bg-red-50"
+            >
+              <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+                <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2m3 0v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6h14Z" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              Delete
+            </button>
+          </div>
         </div>
       </div>
     </li>
   );
 }
+
+/* ─── Proof Viewer ─── */
 
 type ProofViewerProps = {
   request: DocumentRequest;
@@ -704,7 +859,7 @@ type ProofViewerProps = {
 };
 
 function ProofViewer({ request, proofUrl, loading, onClose }: ProofViewerProps) {
-  const method = request.payment_method ? PAYMENT_METHODS[request.payment_method] : null;
+  const method = request.payment_method ? PAYMENT_METHODS[request.payment_method as PaymentMethod] : null;
 
   return (
     <>
@@ -774,6 +929,8 @@ function ProofViewer({ request, proofUrl, loading, onClose }: ProofViewerProps) 
     </>
   );
 }
+
+/* ─── Valid ID Viewer ─── */
 
 type ValidIdViewerProps = {
   request: DocumentRequest;

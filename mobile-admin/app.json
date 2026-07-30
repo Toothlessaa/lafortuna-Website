@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "La Fortuna Admin",
+    "slug": "la-fortuna-admin",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "scheme": "la-fortuna-admin",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.barangaylafortuna.admin"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0B1D3A",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "package": "com.barangaylafortuna.admin"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Select photos for announcement and achievement images."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "la-fortuna-admin"
+      }
+    }
+  }
+}

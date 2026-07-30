@@ -24,7 +24,9 @@ returns table (
   created_at timestamp,
   payment_status text,
   payment_method text,
-  fee_amount numeric
+  fee_amount numeric,
+  or_issued boolean,
+  or_image_url text
 )
 language sql
 security definer
@@ -39,7 +41,9 @@ as $$
     dr.created_at,
     dr.payment_status,
     dr.payment_method,
-    dr.fee_amount
+    dr.fee_amount,
+    dr.or_issued,
+    dr.or_image_url
   from public.document_requests dr
   where (
       nullif(trim(p_tracking_id), '') is not null

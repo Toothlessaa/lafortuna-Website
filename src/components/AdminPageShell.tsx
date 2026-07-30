@@ -19,6 +19,7 @@ export default function AdminPageShell({ title, children }: AdminPageShellProps)
   const [error, setError] = useState('');
   const [role, setRole] = useState<AdminRole>('super_admin');
   const [purokId, setPurokId] = useState<number | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
     if (!supabase) {
@@ -52,7 +53,6 @@ export default function AdminPageShell({ title, children }: AdminPageShellProps)
       setRole(adminRole);
       setPurokId(adminUser.purok_id ?? null);
 
-      // Route guard: role-specific access
       if (adminRole === 'medicines_admin' && !location.pathname.startsWith('/admin/medicines')) {
         navigate('/admin/medicines');
         return;
@@ -61,21 +61,12 @@ export default function AdminPageShell({ title, children }: AdminPageShellProps)
         navigate('/admin/agriculture/dashboard');
         return;
       }
-      // if (adminRole === 'purok_leader' && !location.pathname.startsWith('/admin/purok')) {
-      //   navigate('/admin/purok/attendance');
-      //   return;
-      // }
-      // if (adminRole === 'treasurer' && !location.pathname.startsWith('/admin/purok')) {
-      //   navigate('/admin/purok/payments');
-      //   return;
-      // }
 
       setLoading(false);
     }
 
     void checkAdmin();
 
-    // Listen for auth changes — sign out if session is revoked
     const { data: { subscription } } = supabase!.auth.onAuthStateChange((event) => {
       if (event === 'SIGNED_OUT') {
         navigate('/admin/login');
@@ -84,27 +75,43 @@ export default function AdminPageShell({ title, children }: AdminPageShellProps)
     return () => subscription?.unsubscribe();
   }, [navigate, location.pathname]);
 
+  useEffect(() => { setSidebarOpen(false); }, [location.pathname]);
+
   async function logout() {
     await supabase?.auth.signOut();
     navigate('/admin/login');
   }
 
-  if (loading) return <LoadingSpinner label="Loading admin page" />;
+  if (loading) return <LoadingSpinner label="Loading admin page" variant="page" />;
 
   return (
-    <section className="container-page min-h-screen py-8">
-      <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
-        <AdminSidebar role={role} purokId={purokId} onLogout={logout} />
-        <main className="grid content-start gap-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <p className="text-sm font-black uppercase tracking-[0.2em] text-emerald-700">Admin</p>
-              <h1 className="font-serif text-4xl font-bold text-slate-950">{title}</h1>
+    <section className="min-h-screen bg-slate-100">
+      <AdminSidebar role={role} purokId={purokId} onLogout={logout} isOpen={sidebarOpen} onClose={() => setSidebarOpen(false)} />
+      <div className="flex min-h-screen min-w-0 flex-col lg:ml-[260px]">
+          <header className="flex items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 sm:px-6 py-4">
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                className="flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 lg:hidden"
+                onClick={() => setSidebarOpen((prev) => !prev)}
+                aria-label={sidebarOpen ? 'Close sidebar' : 'Open sidebar'}
+              >
+                {sidebarOpen ? (
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M6 18 18 6M6 6l12 12" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                ) : (
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2"><path d="M3 6h18M3 12h18M3 18h18" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                )}
+              </button>
+              <h1 className="text-xl font-bold text-slate-900">{title}</h1>
             </div>
             <NotificationBell />
+          </header>
+          <div className="w-full min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-6">
+            {error ? (
+              <p className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-800">{error}</p>
+            ) : null}
+            {children}
           </div>
-          {error ? <p className="rounded-lg bg-red-50 p-4 text-sm font-bold text-red-800">{error}</p> : children}
-        </main>
       </div>
     </section>
   );

@@ -21,12 +21,16 @@ const Achievements = lazy(() => import('./pages/Achievements'));
 const Agriculture = lazy(() => import('./pages/Agriculture'));
 const Assistant = lazy(() => import('./pages/Assistant'));
 const Medicines = lazy(() => import('./pages/Medicines'));
+const Ordinances = lazy(() => import('./pages/Ordinances'));
+const OrdinanceDetails = lazy(() => import('./pages/OrdinanceDetails'));
 const AdminLogin = lazy(() => import('./pages/AdminLogin'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
+const AdminOverview = lazy(() => import('./pages/AdminOverview'));
 const AdminAchievements = lazy(() => import('./pages/AdminAchievements'));
 const AdminOrdinances = lazy(() => import('./pages/AdminOrdinances'));
 const AdminMedicines = lazy(() => import('./pages/AdminMedicines'));
 const AdminFees = lazy(() => import('./pages/AdminFees'));
+const AdminRevenue = lazy(() => import('./pages/AdminRevenue'));
 const AdminReleased = lazy(() => import('./pages/AdminReleased'));
 const AdminAnnouncements = lazy(() => import('./pages/AdminAnnouncements'));
 const AdminOfficials = lazy(() => import('./pages/AdminOfficials'));
@@ -48,7 +52,15 @@ const AdminStories = lazy(() => import('./pages/AdminStories'));
 const AdminDownloads = lazy(() => import('./pages/AdminDownloads'));
 const AgricultureBeneficiaries = lazy(() => import('./pages/AgricultureBeneficiaries'));
 const AdminAgriProducts = lazy(() => import('./pages/AdminAgriProducts'));
+const AdminPopulation = lazy(() => import('./pages/AdminPopulation'));
+const AdminBarangayStats = lazy(() => import('./pages/AdminBarangayStats'));
 const PurokMembers = lazy(() => import('./pages/PurokMembers'));
+const CertificateCreate = lazy(() => import('./pages/CertificateCreate'));
+const CertificateTemplates = lazy(() => import('./pages/CertificateTemplates'));
+const GeneratedCertificates = lazy(() => import('./pages/GeneratedCertificates'));
+const CertificateSignatories = lazy(() => import('./pages/CertificateSignatories'));
+const CertificateSettings = lazy(() => import('./pages/CertificateSettings'));
+const CertificateDetail = lazy(() => import('./pages/CertificateDetail'));
 // const PurokActivities = lazy(() => import('./pages/PurokActivities'));
 // const PurokAttendance = lazy(() => import('./pages/PurokAttendance'));
 // const PurokPayments = lazy(() => import('./pages/PurokPayments'));
@@ -83,16 +95,22 @@ export default function App() {
             <Route path="/achievements" element={<Achievements />} />
             <Route path="/agriculture" element={<Agriculture />} />
             {/* <Route path="/check-compliance" element={<CheckCompliance />} /> */}
+            <Route path="/ordinances" element={<Ordinances />} />
+            <Route path="/ordinances/:id" element={<OrdinanceDetails />} />
             <Route path="/assistant" element={<Assistant />} />
             <Route path="/medicines" element={<Medicines />} />
+            <Route path="/admin" element={<AdminOverview />} />
             <Route path="/admin/login" element={<AdminLogin />} />
             <Route path="/admin/dashboard" element={<AdminDashboard />} />
+            <Route path="/admin/population" element={<AdminPopulation />} />
             <Route path="/admin/achievements" element={<AdminAchievements />} />
             <Route path="/admin/ordinances" element={<AdminOrdinances />} />
             <Route path="/admin/medicines" element={<AdminMedicines />} />
             <Route path="/admin/fees" element={<AdminFees />} />
+            <Route path="/admin/revenue" element={<AdminRevenue />} />
             <Route path="/admin/released" element={<AdminReleased />} />
             <Route path="/admin/announcements" element={<AdminAnnouncements />} />
+            <Route path="/admin/barangay-stats" element={<AdminBarangayStats />} />
             <Route path="/admin/officials" element={<AdminOfficials />} />
             <Route path="/admin/messages" element={<AdminMessages />} />
             <Route path="/admin/document-types" element={<AdminDocumentTypes />} />
@@ -114,6 +132,12 @@ export default function App() {
             <Route path="/admin/agriculture/beneficiaries/:programId" element={<AgricultureBeneficiaries />} />
             <Route path="/admin/agriculture/products" element={<AdminAgriProducts />} />
             <Route path="/admin/purok/members" element={<PurokMembers />} />
+            <Route path="/admin/certificates/create" element={<CertificateCreate />} />
+            <Route path="/admin/certificates/templates" element={<CertificateTemplates />} />
+            <Route path="/admin/certificates/generated" element={<GeneratedCertificates />} />
+            <Route path="/admin/certificates/signatories" element={<CertificateSignatories />} />
+            <Route path="/admin/certificates/settings" element={<CertificateSettings />} />
+            <Route path="/admin/certificates/:id" element={<CertificateDetail />} />
             {/* <Route path="/admin/purok/activities" element={<PurokActivities />} /> */}
             {/* <Route path="/admin/purok/attendance" element={<PurokAttendance />} /> */}
             {/* <Route path="/admin/purok/payments" element={<PurokPayments />} /> */}

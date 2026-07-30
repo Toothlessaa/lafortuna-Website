@@ -2,7 +2,7 @@ export type RequestStatus = 'Pending' | 'Processing' | 'Ready for Pickup' | 'Rel
 
 export type PaymentStatus = 'not_applicable' | 'pending_verification' | 'paid' | 'rejected';
 
-export type PaymentMethod = 'gcash' | 'gcash_qr' | 'palawan' | 'landbank';
+export type PaymentMethod = 'landbank';
 
 export type DocumentType = string;
 
@@ -36,6 +36,7 @@ export type DocumentRequest = {
   payment_notes: string | null;
   payment_verified_at: string | null;
   or_image_url: string | null;
+  or_issued: boolean;
 };
 
 export type DocumentFee = {
@@ -62,6 +63,7 @@ export type Official = {
   contact_number: string | null;
   sort_order: number | null;
   created_at: string;
+  message?: string | null;
 };
 
 export type ContactMessage = {
@@ -133,6 +135,13 @@ export type Ordinance = {
   category: string | null;
   created_at: string;
   updated_at: string;
+  ordinance_number?: string | null;
+  status?: string | null;
+  date_approved?: string | null;
+  effective_date?: string | null;
+  author?: string | null;
+  office_responsible?: string | null;
+  file_url?: string | null;
 };
 
 export type Farmer = {
@@ -371,6 +380,37 @@ export type AgriculturalPost = {
   updated_at: string;
 };
 
+export type Household = {
+  id: number;
+  household_code: string;
+  sitio: string;
+  purok: string;
+  household_no: number;
+  barangay: string | null;
+  municipality: string | null;
+  province: string | null;
+  created_at: string;
+};
+
+export type Resident = {
+  id: number;
+  household_id: number;
+  last_name: string | null;
+  first_name: string | null;
+  middle_name: string | null;
+  extension_name: string | null;
+  place_of_birth: string | null;
+  date_of_birth: string | null;
+  age: number | null;
+  sex: string | null;
+  civil_status: string | null;
+  citizenship: string | null;
+  occupation: string | null;
+  category: string | null;
+  created_at: string;
+  households?: Pick<Household, 'household_code' | 'purok' | 'sitio'> | null;
+};
+
 export type BarangayProject = {
   id: string;
   title: string;
@@ -380,3 +420,150 @@ export type BarangayProject = {
   status: 'Completed' | 'Ongoing' | 'Upcoming';
   image_url: string | null;
 };
+
+// --- Certificate Module Types ---
+
+export type CertificateTypeCode = 'BARANGAY_CLEARANCE' | 'INDIGENCY' | 'BUSINESS_CLEARANCE';
+
+export type CertificateStatus = 'draft' | 'issued' | 'revoked' | 'cancelled' | 'replaced' | 'expired';
+
+export type CertificateAuditAction =
+  | 'certificate_previewed'
+  | 'certificate_generated'
+  | 'certificate_downloaded'
+  | 'certificate_printed'
+  | 'certificate_revoked'
+  | 'certificate_replaced'
+  | 'template_uploaded'
+  | 'template_replaced'
+  | 'signatory_added'
+  | 'signatory_updated';
+
+export type CertificateAuditEntity = 'certificate' | 'template' | 'template_version' | 'signatory';
+
+export type CertificateType = {
+  id: string;
+  code: CertificateTypeCode;
+  name: string;
+  description: string | null;
+  icon: string | null;
+  is_active: boolean;
+  sort_order: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type FieldType = 'text' | 'date' | 'select' | 'textarea' | 'number' | 'list';
+
+export type CertificateField = {
+  name: string;
+  label: string;
+  type: FieldType;
+  required: boolean;
+  placeholder?: string;
+  options?: { label: string; value: string }[];
+  showWhen?: { field: string; value: string };
+};
+
+export type CertificateTemplate = {
+  id: string;
+  certificate_type_id: string;
+  name: string;
+  template_code: string;
+  storage_path: string;
+  version: number;
+  fields_config: CertificateField[];
+  placeholders: string[];
+  is_active: boolean;
+  created_by: string | null;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+  certificate_types?: CertificateType | null;
+};
+
+export type CertificateTemplateVersion = {
+  id: string;
+  template_id: string;
+  version: number;
+  storage_path: string;
+  placeholders: string[];
+  uploaded_by: string | null;
+  notes: string | null;
+  created_at: string;
+};
+
+export type CertificateSignatory = {
+  id: string;
+  full_name: string;
+  honorific: string | null;
+  position: string;
+  signature_image_url: string | null;
+  term_start: string | null;
+  term_end: string | null;
+  is_active: boolean;
+  allowed_certificate_types: string[];
+  can_sign_as_pb: boolean;
+  can_sign_as_kagawad: boolean;
+  can_sign_as_od: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type GeneratedCertificate = {
+  id: string;
+  certificate_number: string;
+  certificate_type_id: string;
+  template_id: string;
+  template_version: number;
+  requestor_name: string;
+  requestor_data: Record<string, unknown> | null;
+  purpose: string | null;
+  issue_date: string;
+  valid_until: string | null;
+  signatory_id: string | null;
+  signatory_name: string;
+  signatory_position: string;
+  prepared_by_user_id: string | null;
+  docx_storage_path: string | null;
+  pdf_storage_path: string | null;
+  verification_token: string | null;
+  status: CertificateStatus;
+  document_fee: number | null;
+  or_number: string | null;
+  revoked_at: string | null;
+  revoked_by: string | null;
+  revocation_reason: string | null;
+  created_at: string;
+  updated_at: string;
+  certificate_types?: CertificateType | null;
+  certificate_templates?: CertificateTemplate | null;
+  certificate_signatories?: CertificateSignatory | null;
+};
+
+export type CertificateAuditLog = {
+  id: string;
+  user_id: string | null;
+  action: string;
+  entity_type: string;
+  entity_id: string | null;
+  old_values: Record<string, unknown> | null;
+  new_values: Record<string, unknown> | null;
+  ip_address: string | null;
+  created_at: string;
+};
+
+export type CertificateSequence = {
+  id: string;
+  certificate_type_code: string;
+  year: number;
+  last_sequence: number;
+};
+
+export type Purposes = {
+  BARANGAY_CLEARANCE: string[];
+  INDIGENCY: string[];
+  BUSINESS_CLEARANCE: string[];
+};
+
+export type { CertificateFormData } from '../lib/certificateGenerator';

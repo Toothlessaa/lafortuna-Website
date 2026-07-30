@@ -18,6 +18,7 @@ const navGroups = [
       { to: '/request-document', label: 'Request Document' },
       { to: '/track-request', label: 'Track Request' },
       { to: '/medicines', label: 'Medicine Availability' },
+      { to: '/ordinances', label: 'Ordinances' },
       { to: '/assistant', label: 'Ordinance Assistant' },
     ],
   },

@@ -247,3 +247,56 @@
     transform: none !important;
   }
 }
+
+@layer components {
+  .review-preview-layout {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 24px;
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    align-items: start;
+  }
+
+  .review-preview-layout > * {
+    min-width: 0;
+  }
+
+  .preview-right {
+    position: relative;
+    width: 100%;
+    min-width: 0;
+  }
+
+  @media (min-width: 1024px) {
+    .review-preview-layout {
+      grid-template-columns: minmax(360px, 0.72fr) minmax(620px, 1.48fr);
+    }
+
+    .preview-right {
+      position: sticky;
+      top: 16px;
+    }
+  }
+
+  @media (min-width: 1500px) {
+    .review-preview-layout {
+      grid-template-columns: minmax(390px, 0.68fr) minmax(760px, 1.55fr);
+    }
+  }
+}
+
+.admin-sidebar-nav::-webkit-scrollbar {
+  width: 4px;
+}
+.admin-sidebar-nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+.admin-sidebar-nav::-webkit-scrollbar-thumb {
+  background: #475569;
+  border-radius: 2px;
+}
+.admin-sidebar-nav::-webkit-scrollbar-thumb:hover {
+  background: #64748b;
+}

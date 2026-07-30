@@ -4,6 +4,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { announcementImagesBucket, supabase } from '../lib/supabaseClient';
 import { useRealtime } from '../lib/useRealtime';
+import { useImageOrientation } from '../lib/useImageOrientation';
 import type { Announcement } from '../types';
 
 // ─── AnnouncementStats ───────────────────────────────────────────────────────
@@ -30,10 +31,12 @@ function AnnouncementCard({
   onEdit: () => void;
   onDelete: () => void;
 }) {
+  const { orientation } = useImageOrientation(announcement.image_url);
+  const imageHeight = orientation === 'portrait' ? 'h-72' : 'h-44';
   return (
     <div className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition-all duration-200 hover:-translate-y-1 hover:shadow-lg">
       {announcement.image_url ? (
-        <div className="h-44 overflow-hidden">
+        <div className={`${imageHeight} overflow-hidden`}>
           <img src={announcement.image_url} alt="" className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" loading="lazy" />
         </div>
       ) : (

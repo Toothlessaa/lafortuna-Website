@@ -63,7 +63,7 @@ export default function DocumentRequestForm({ initialName, initialPurok }: Props
   const [validIdName, setValidIdName] = useState('');
   const [proofOfPayment, setProofOfPayment] = useState<File | null>(null);
   const [proofName, setProofName] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('gcash');
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('landbank');
   const [feeAmount, setFeeAmount] = useState<number>(0);
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState('');
@@ -71,6 +71,7 @@ export default function DocumentRequestForm({ initialName, initialPurok }: Props
   const [showSuccessModal, setShowSuccessModal] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [errors, setErrors] = useState<{ contact_number?: string; email?: string }>({});
   const [purokOptions, setPurokOptions] = useState<Purok[]>([]);
   const [purokDropdownOpen, setPurokDropdownOpen] = useState(false);
   const purokDropdownRef = useRef<HTMLDivElement>(null);
@@ -164,6 +165,18 @@ export default function DocumentRequestForm({ initialName, initialPurok }: Props
     };
   }, [form.document_type, selectedDocumentType]);
 
+  function validate(): boolean {
+    const newErrors: { contact_number?: string; email?: string } = {};
+    if (!/^\d+$/.test(form.contact_number)) {
+      newErrors.contact_number = 'Contact number must contain only digits (0–9)';
+    }
+    if (form.email && !form.email.endsWith('@gmail.com')) {
+      newErrors.email = 'Email must be a Gmail address (@gmail.com)';
+    }
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const formElement = event.currentTarget;
@@ -186,6 +199,8 @@ export default function DocumentRequestForm({ initialName, initialPurok }: Props
       setError('Please upload a proof of payment before submitting your request.');
       return;
     }
+
+    if (!validate()) return;
 
     setLoading(true);
 
@@ -351,7 +366,19 @@ export default function DocumentRequestForm({ initialName, initialPurok }: Props
 
       <div className="grid gap-5 md:grid-cols-2">
         <Field label="Full Name" required><input id="full_name" name="full_name" autoComplete="name" required value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} className="input" /></Field>
-        <Field label="Contact Number" required><input id="contact_number" name="contact_number" autoComplete="tel" required type="tel" value={form.contact_number} onChange={(e) => setForm({ ...form, contact_number: e.target.value })} className="input" /></Field>
+        <Field label="Contact Number" required>
+          <input
+            id="contact_number"
+            name="contact_number"
+            autoComplete="tel"
+            required
+            type="tel"
+            value={form.contact_number}
+            onChange={(e) => { setForm({ ...form, contact_number: e.target.value }); if (errors.contact_number) setErrors({ ...errors, contact_number: undefined }); }}
+            className={`input ${errors.contact_number ? 'border-red-500 ring-2 ring-red-500/20' : ''}`}
+          />
+          {errors.contact_number ? <p className="mt-1 text-xs font-bold text-red-600">{errors.contact_number}</p> : null}
+        </Field>
         <Field label="Address" required><input id="address" name="address" autoComplete="street-address" required value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} className="input" /></Field>
         <Field label="Purok or Sitio">
           <div ref={purokDropdownRef} className="relative">
@@ -412,7 +439,18 @@ export default function DocumentRequestForm({ initialName, initialPurok }: Props
             </div>
           ) : null}
         </Field>
-        <Field label="Email Address"><input id="email" name="email" autoComplete="email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} className="input" /></Field>
+        <Field label="Email Address">
+          <input
+            id="email"
+            name="email"
+            autoComplete="email"
+            type="email"
+            value={form.email}
+            onChange={(e) => { setForm({ ...form, email: e.target.value }); if (errors.email) setErrors({ ...errors, email: undefined }); }}
+            className={`input ${errors.email ? 'border-red-500 ring-2 ring-red-500/20' : ''}`}
+          />
+          {errors.email ? <p className="mt-1 text-xs font-bold text-red-600">{errors.email}</p> : null}
+        </Field>
         <Field label="Document Type" required>
           <select id="document_type" name="document_type" required value={form.document_type} onChange={(e) => setForm({ ...form, document_type: e.target.value as DocumentType, purpose: '', other_purpose: '' })} className="input">
             {docTypesLoading ? <option>Loading...</option> : documentTypes.map((dt) => <option key={dt.id} value={dt.name}>{dt.name}</option>)}
@@ -510,9 +548,6 @@ export default function DocumentRequestForm({ initialName, initialPurok }: Props
                       <span className="grid gap-1">
                         <span className="text-sm font-black text-slate-950">{config.label}</span>
                         <span className="text-xs text-slate-600">
-                          {key === 'gcash' && 'Send money through the GCash app'}
-                          {key === 'gcash_qr' && 'Scan the QR code with your GCash app'}
-                          {key === 'palawan' && 'Pay at any Palawan Express branch'}
                           {key === 'landbank' && 'Bank transfer or online deposit'}
                         </span>
                       </span>

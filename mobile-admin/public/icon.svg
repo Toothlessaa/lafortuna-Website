@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="120" fill="#0F172A"/>
+  <circle cx="256" cy="256" r="156" fill="#D4A017" opacity="0.14"/>
+  <path fill="#D4A017" d="M256 108 375 158v91c0 79-50 135-119 155-69-20-119-76-119-155v-91l119-50Z"/>
+  <path fill="#0F172A" d="m238 285-37-37 25-25 18 18 50-58 27 23-83 79Z"/>
+  <text x="256" y="376" text-anchor="middle" font-family="Arial, sans-serif" font-size="62" font-weight="800" fill="#F8FAFC">LF</text>
+</svg>

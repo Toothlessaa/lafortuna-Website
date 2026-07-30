@@ -1,0 +1,24 @@
+{
+  "cli": {
+    "version": ">= 14.0.0",
+    "appVersionSource": "local"
+  },
+  "build": {
+    "apk": {
+      "android": {
+        "buildType": "apk"
+      },
+      "distribution": "internal",
+      "env": {
+        "EXPO_PUBLIC_SUPABASE_URL": "https://coxkdzmnatxyhiswehxn.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNveGtkem1uYXR4eWhpc3dlaHhuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODEzNTY2NjYsImV4cCI6MjA5NjkzMjY2Nn0.kqUmGoaYqHK-Mmq4M0hRfK_OUeTWj5WifnP-7YHdgcs"
+      }
+    },
+    "production": {
+      "android": {
+        "buildType": "app-bundle"
+      },
+      "distribution": "store"
+    }
+  }
+}

@@ -1,45 +1,19 @@
 import type { Achievement, AchievementCategory, AgriculturalPost, Announcement, BarangayProject, Medicine, MedicineCategory, Official, Ordinance, PaymentMethod, Service, StockLevel, TouristSpot } from './types';
 
 export const PAYMENT_METHODS: Record<PaymentMethod, { id: PaymentMethod; label: string; shortLabel: string; accountNumber?: string; accountName?: string; receiverName?: string; bankName?: string; qrImage?: string; instructions: string; icon: string }> = {
-  gcash: {
-    id: 'gcash',
-    label: 'GCash Send',
-    shortLabel: 'GCash',
-    accountNumber: '09060230163',
-    accountName: 'Barangay La Fortuna',
-    instructions: 'Open GCash, tap Send, enter the number above, and send the exact fee amount. Keep your confirmation screenshot ready.',
-    icon: 'M5 8a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V8Zm2 1 5 3 5-3',
-  },
-  gcash_qr: {
-    id: 'gcash_qr',
-    label: 'GCash QR',
-    shortLabel: 'GCash QR',
-    accountName: 'Barangay La Fortuna',
-    qrImage: '/assets/payment/gcash-qr.svg',
-    instructions: 'Open the GCash app, tap Scan QR, then scan the QR code below. Enter the exact fee amount and keep your confirmation screenshot ready.',
-    icon: 'M3 3h7v7H3V3Zm11 0h7v7h-7V3ZM3 14h7v7H3v-7Zm11 3h4v4h-4v-4Zm4-3h4v4h-4v-4Z',
-  },
-  palawan: {
-    id: 'palawan',
-    label: 'Palawan Express',
-    shortLabel: 'Palawan',
-    receiverName: 'Lafortuna',
-    instructions: 'Visit any Palawan Express branch and send the exact fee amount to the receiver name above. Keep your transaction slip ready.',
-    icon: 'M3 21V8l9-5 9 5v13M9 21v-7h6v7M3 8h18',
-  },
   landbank: {
     id: 'landbank',
     label: 'Landbank Transfer',
     shortLabel: 'Landbank',
     bankName: 'Landbank of the Philippines (LANDBANK)',
-    accountNumber: '1234-5678-90',
-    accountName: 'Barangay La Fortuna',
+    accountNumber: '000962-1001-12',
+    accountName: 'BARANGAY GOVERNMENT OF LA FORTUNA',
     instructions: 'Transfer or deposit the exact fee amount to the Landbank account below. Use any LANDBANK branch, LANDBANK iAccess, or another online banking app. Keep your transaction receipt ready.',
     icon: 'M3 21V8l9-5 9 5v13M3 8h18M7 12h10M7 16h10',
   },
 };
 
-export const PAYMENT_METHOD_ORDER: PaymentMethod[] = ['gcash', 'gcash_qr', 'palawan', 'landbank'];
+export const PAYMENT_METHOD_ORDER: PaymentMethod[] = ['landbank'];
 
 export const MEDICINE_CATEGORIES: MedicineCategory[] = ['Pain Relief', 'Vitamins', 'Antibiotics', 'First Aid', 'Cough & Cold', 'Other'];
 
@@ -84,6 +58,15 @@ export const fallbackAchievements: Achievement[] = [
   { id: 'ach-7', full_name: 'Capt. Roberto Lim', category: 'Outstanding Citizen', achievement: 'Lifetime Achievement Award for Public Service', year: '2025', photo_url: 'https://picsum.photos/seed/roberto-lim/300/300', sort_order: 7, created_at: new Date().toISOString() },
   { id: 'ach-8', full_name: 'Dr. Maria Flores', category: 'Outstanding Citizen', achievement: 'Exemplary Service in Community Health and Medicine', year: '2024', photo_url: 'https://picsum.photos/seed/maria-flores/300/300', sort_order: 8, created_at: new Date().toISOString() },
 ];
+
+export const featuredOrdinance: Ordinance = {
+  id: 'featured-waste-mgmt',
+  title: 'Waste Management Ordinance',
+  content: 'Section 1. Segregation. All households and establishments are required to segregate their waste into biodegradable, non-biodegradable, and recyclable materials.\n\nSection 2. Collection Schedule. Biodegradable waste is collected every Monday, Wednesday, and Friday at 7:00 AM. Non-biodegradable and recyclable waste is collected every Tuesday and Thursday at 7:00 AM.\n\nSection 3. Penalties. First offense: warning. Second offense: PHP 300.00 fine. Third offense: mandatory seminar attendance.\n\nSection 4. Burning of Waste. The burning of any type of waste within the barangay is strictly prohibited.',
+  category: 'Environment',
+  created_at: new Date().toISOString(),
+  updated_at: new Date().toISOString(),
+};
 
 export const fallbackOrdinances: Ordinance[] = [
   { id: 'ord-1', title: 'Barangay Peace and Order Ordinance', content: 'Section 1. Curfew Hours. All minors under 18 years old must be off the streets by 10:00 PM. Exceptions apply for emergencies or when accompanied by a parent or guardian.\n\nSection 2. Videoke and Sound Systems. The use of videoke machines, karaoke, and other amplified sound systems is allowed only until 10:00 PM on weekdays and 11:00 PM on weekends and holidays. Violators will be issued a warning on the first offense and fined PHP 500.00 on the second offense.', category: 'Peace and Order', created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
@@ -273,6 +256,11 @@ export const barangayProjects: BarangayProject[] = [
     image_url: null,
   },
 ];
+
+export const barangayPopulation = 4919;
+
+export const fallbackCaptainMessage =
+  "Welcome to Barangay La Fortuna. Our commitment is to serve every resident with transparency, efficiency, and compassion. Together, we build a community that thrives on cooperation, progress, and shared prosperity for all.";
 
 export const siteSettings = {
   site_name: 'Barangay La Fortuna',

@@ -49,6 +49,15 @@ function DetailRow({ label, value, copyValue, copyLabel }: { label: string; valu
 export default function PaymentInstructions({ method, amount }: PaymentInstructionsProps) {
   const config = PAYMENT_METHODS[method];
 
+  if (!config) {
+    return (
+      <div className="grid gap-3 rounded-2xl border border-sky-200 bg-sky-50/70 p-4">
+        <p className="text-sm font-black text-slate-800">Payment method no longer supported</p>
+        <p className="text-xs text-slate-600">Amount due: PHP {amount.toFixed(2)}</p>
+      </div>
+    );
+  }
+
   return (
     <div className="grid gap-3 rounded-2xl border border-sky-200 bg-sky-50/70 p-4">
       <div className="flex items-center gap-3">
@@ -60,51 +69,6 @@ export default function PaymentInstructions({ method, amount }: PaymentInstructi
           <p className="text-xs text-slate-600">Amount due: PHP {amount.toFixed(2)}</p>
         </div>
       </div>
-
-      {method === 'gcash' && config.accountNumber ? (
-        <DetailRow label="GCash number" value={config.accountNumber} copyValue={config.accountNumber} copyLabel="GCash number" />
-      ) : null}
-
-      {method === 'gcash' && config.accountName ? (
-        <div className="rounded-lg bg-white p-3 ring-1 ring-sky-100">
-          <p className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-500">Account name</p>
-          <p className="font-black text-slate-950">{config.accountName}</p>
-        </div>
-      ) : null}
-
-      {method === 'gcash_qr' && config.qrImage ? (
-        <div className="grid gap-3 rounded-lg bg-white p-4 ring-1 ring-sky-100 sm:grid-cols-[180px_1fr] sm:items-center">
-          <img
-            src={config.qrImage}
-            alt="GCash QR code"
-            className="mx-auto h-44 w-44 rounded-xl border border-slate-200 bg-white object-contain p-2"
-          />
-          <div className="grid gap-2">
-            <p className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-500">Account name</p>
-            <p className="font-black text-slate-950">{config.accountName}</p>
-            <p className="text-xs text-slate-600">Open GCash, tap Scan QR, then point your camera at the code.</p>
-            <a
-              href={config.qrImage}
-              download="gcash-qr.svg"
-              className="inline-flex min-h-11 w-fit items-center gap-2 rounded-lg border border-[var(--border-line)] bg-[var(--surface-card)] px-3 py-2 text-xs font-black text-[var(--civic-blue)] transition-colors duration-200 hover:border-[var(--civic-blue)]"
-            >
-              <Icon path="M12 4v12m0 0 4-4m-4 4-4-4M4 20h16" className="h-4 w-4" />
-              Download QR
-            </a>
-          </div>
-        </div>
-      ) : null}
-
-      {method === 'palawan' && config.receiverName ? (
-        <div className="flex items-center gap-3 rounded-lg bg-white p-3 ring-1 ring-sky-100">
-          <div className="grid gap-0.5">
-            <p className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-500">Receiver name</p>
-            <p className="font-black text-slate-950">{config.receiverName}</p>
-            <p className="text-xs text-slate-600">Visit any Palawan Express branch to send.</p>
-          </div>
-          <CopyButton value={config.receiverName} label="receiver name" />
-        </div>
-      ) : null}
 
       {method === 'landbank' && config.accountNumber ? (
         <div className="grid gap-2">
