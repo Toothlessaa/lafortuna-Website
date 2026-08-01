@@ -1,5 +1,4 @@
-import { useEffect, useRef } from 'react';
-import { Animated, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { colors } from '../theme';
 
 type Props = {
@@ -10,22 +9,9 @@ type Props = {
 };
 
 export default function Skeleton({ width = '100%', height = 20, borderRadius = 8, style }: Props) {
-  const opacity = useRef(new Animated.Value(0.3)).current;
-
-  useEffect(() => {
-    const animation = Animated.loop(
-      Animated.sequence([
-        Animated.timing(opacity, { toValue: 1, duration: 900, useNativeDriver: true }),
-        Animated.timing(opacity, { toValue: 0.3, duration: 900, useNativeDriver: true }),
-      ])
-    );
-    animation.start();
-    return () => animation.stop();
-  }, [opacity]);
-
   return (
-    <Animated.View
-      style={[{ width: width as any, height: height as any, borderRadius, backgroundColor: '#DCE6F0', opacity }, style]}
+    <View
+      style={[{ width: width as any, height: height as any, borderRadius, backgroundColor: '#DCE6F0' }, style]}
     />
   );
 }

@@ -1,15 +1,25 @@
 import { useEffect, useState } from 'react';
 import { Platform, View } from 'react-native';
-import { Stack } from 'expo-router';
+import { Stack, router, usePathname } from 'expo-router';
 import { Session } from '@supabase/supabase-js';
 import { supabase } from '../src/lib/supabase';
+import { isRemembered } from '../src/services/authService';
+import {
+  registerForPushNotifications,
+  showLocalNotification,
+  subscribeToNotificationResponses,
+  unregisterFromPushNotifications,
+} from '../src/services/notificationService';
 import LoadingScreen from '../src/components/LoadingScreen';
-import BottomTabBar, { BOTTOM_BAR_HEIGHT } from '../src/components/BottomTabBar';
+import BottomTabBar from '../src/components/BottomTabBar';
 import HamburgerMenu from '../src/components/HamburgerMenu';
 import { colors } from '../src/theme';
 
+const AUTH_ROUTES = ['/welcome', '/login', '/forgot-password', '/verify-otp'];
+
 export default function RootLayout() {
   const [session, setSession] = useState<Session | null | undefined>(undefined);
+  const pathname = usePathname();
 
   useEffect(() => {
     if (Platform.OS !== 'web') return;
@@ -62,43 +72,108 @@ export default function RootLayout() {
       setSession(null);
       return;
     }
+    const client = supabase;
 
-    supabase.auth.getSession().then(({ data: { session: s } }) => {
+    client.auth.getSession().then(async ({ data: { session: s } }) => {
+      if (s) {
+        const remembered = await isRemembered();
+        if (!remembered) {
+          await client.auth.signOut();
+          setSession(null);
+          return;
+        }
+      }
       setSession(s);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, s) => {
+    const { data: listener } = client.auth.onAuthStateChange((_event, s) => {
       setSession(s);
     });
 
     return () => listener?.subscription.unsubscribe();
   }, []);
 
+  useEffect(() => {
+    if (!supabase) return;
+    const userId = session?.user?.id;
+    if (userId) {
+      void registerForPushNotifications(userId);
+    } else if (session === null) {
+      void unregisterFromPushNotifications();
+    }
+  }, [session]);
+
+  useEffect(() => {
+    let disposed = false;
+    let unsubscribe: (() => void) | undefined;
+    void subscribeToNotificationResponses((screen) => {
+      if (screen === 'requests') router.push('/requests');
+    }).then((unsub) => {
+      if (disposed) unsub();
+      else unsubscribe = unsub;
+    });
+    return () => {
+      disposed = true;
+      unsubscribe?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!supabase || !session?.user) return;
+    const client = supabase;
+    const id = Date.now();
+    const channel = client
+      .channel(`admin-request-alerts-${id}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'document_requests' },
+        (payload) => {
+          const row = payload.new as { id?: string; full_name?: string; document_type?: string } | undefined;
+          void showLocalNotification(
+            'New document request',
+            row?.full_name && row?.document_type
+              ? `${row.full_name} requested ${row.document_type}`
+              : 'A resident submitted a new document request.',
+            row?.id ? { screen: 'requests', requestId: row.id } : undefined,
+          );
+        },
+      )
+      .subscribe();
+    return () => {
+      client.removeChannel(channel);
+    };
+  }, [session?.user]);
+
+  useEffect(() => {
+    if (session === null && pathname !== '/' && !AUTH_ROUTES.some((route) => pathname.startsWith(route))) {
+      router.replace('/login');
+    }
+  }, [session, pathname]);
+
   if (session === undefined) {
     return <LoadingScreen label="Initializing..." />;
   }
 
-  if (session) {
-    return (
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
-        <Stack screenOptions={{ headerShown: false }}>
-          <Stack.Screen name="index" />
-          <Stack.Screen name="dashboard" />
-          <Stack.Screen name="announcements" />
-          <Stack.Screen name="achievements" />
-          <Stack.Screen name="requests" />
-          <Stack.Screen name="messages" />
-        </Stack>
-        <HamburgerMenu />
-        <BottomTabBar />
-      </View>
-    );
-  }
-
   return (
-    <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="index" />
-      <Stack.Screen name="login" />
-    </Stack>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      <Stack screenOptions={{ headerShown: false }}>
+        <Stack.Screen name="index" />
+        <Stack.Screen name="welcome" />
+        <Stack.Screen name="login" />
+        <Stack.Screen name="forgot-password" />
+        <Stack.Screen name="verify-otp" />
+        <Stack.Screen name="dashboard" />
+        <Stack.Screen name="announcements" />
+        <Stack.Screen name="achievements" />
+        <Stack.Screen name="requests" />
+        <Stack.Screen name="messages" />
+      </Stack>
+      {session ? (
+        <>
+          <HamburgerMenu />
+          <BottomTabBar />
+        </>
+      ) : null}
+    </View>
   );
 }

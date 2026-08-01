@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -9,21 +10,12 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import Animated, {
-  FadeInUp,
-  Layout,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
 import { supabase } from '../src/lib/supabase';
 import { MetricCard, PrimaryButton, sharedStyles } from '../src/components/ui';
 import { SkeletonMetric, SkeletonCard } from '../src/components/Skeleton';
 import AnimatedEntry from '../src/components/AnimatedEntry';
+import { getIsOnline, subscribeToConnectivity } from '../src/utils/connectivity';
 import { colors, radii, softShadow } from '../src/theme';
-
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 type DashboardStats = {
   population: number;
@@ -120,6 +112,8 @@ export default function DashboardScreen() {
   });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [online, setOnline] = useState(true);
+  const onlineRef = useRef(true);
 
   const isSuperAdmin = adminRole === 'super_admin';
 
@@ -127,20 +121,29 @@ export default function DashboardScreen() {
     if (!supabase) return;
     const client = supabase;
 
-    const [statsRes, reqRes] = await Promise.all([
-      client.rpc('get_dashboard_stats').maybeSingle(),
-      client.from('document_requests').select('id', { count: 'exact', head: true }),
-    ]);
+    try {
+      const [statsRes, reqRes] = await Promise.all([
+        client.rpc('get_dashboard_stats').maybeSingle(),
+        client.from('document_requests').select('id', { count: 'exact', head: true }),
+      ]);
 
-    const stats = statsRes.data as DashboardStats | null;
-    setCounts({
-      announcements: stats?.announcements ?? 0,
-      achievements: stats?.achievements ?? 0,
-      requests: reqRes.count ?? 0,
-      messages: stats?.messages ?? 0,
-      residents: stats?.population ?? 0,
-      households: stats?.households ?? 0,
-    });
+      const stats = statsRes.data as DashboardStats | null;
+      setCounts({
+        announcements: stats?.announcements ?? 0,
+        achievements: stats?.achievements ?? 0,
+        requests: reqRes.count ?? 0,
+        messages: stats?.messages ?? 0,
+        residents: stats?.population ?? 0,
+        households: stats?.households ?? 0,
+      });
+    } catch {
+      Alert.alert(
+        'Load Failed',
+        onlineRef.current
+          ? 'Unable to load data. Check your internet connection and try again.'
+          : 'No internet connection. Data may not load. Please turn on your data.'
+      );
+    }
   }, []);
 
   useEffect(() => {
@@ -160,6 +163,22 @@ export default function DashboardScreen() {
   }, []);
 
   useEffect(() => { if (adminRole) load(); }, [adminRole, load]);
+
+  useEffect(() => {
+    getIsOnline().then((isOnline) => {
+      onlineRef.current = isOnline;
+      setOnline(isOnline);
+    });
+    const unsubscribe = subscribeToConnectivity((isOnline) => {
+      const wasOnline = onlineRef.current;
+      onlineRef.current = isOnline;
+      setOnline(isOnline);
+      if (!isOnline && wasOnline) {
+        Alert.alert('No Internet Connection', 'You are offline. Data may not load properly. Please turn on your data.');
+      }
+    });
+    return unsubscribe;
+  }, []);
 
   useEffect(() => {
     const client = supabase;
@@ -185,32 +204,36 @@ export default function DashboardScreen() {
 
   if (loading) {
     return (
-      <ScrollView style={sharedStyles.screen} contentContainerStyle={styles.content} stickyHeaderIndices={[0]}>
-        <AnimatedEntry delay={0}>
-          <View style={styles.pageHeader}>
-            <View>
-              <Text style={styles.pageTitle}>Dashboard</Text>
-              <Text style={styles.pageSub}>Loading barangay operations...</Text>
+      <View style={sharedStyles.screen}>
+        {!online ? <OfflineBanner /> : null}
+        <ScrollView contentContainerStyle={styles.content} stickyHeaderIndices={[0]}>
+          <AnimatedEntry delay={0}>
+            <View style={styles.pageHeader}>
+              <View>
+                <Text style={styles.pageTitle}>Dashboard</Text>
+                <Text style={styles.pageSub}>Loading barangay operations...</Text>
+              </View>
             </View>
+          </AnimatedEntry>
+          <AnimatedEntry delay={100}><View style={styles.metricsGrid}>
+            {[...Array(6)].map((_, i) => <SkeletonMetric key={i} />)}
+          </View></AnimatedEntry>
+          <View style={{ marginTop: 12 }}>
+            <SkeletonCard />
           </View>
-        </AnimatedEntry>
-        <AnimatedEntry delay={100}><View style={styles.metricsGrid}>
-          {[...Array(6)].map((_, i) => <SkeletonMetric key={i} />)}
-        </View></AnimatedEntry>
-        <View style={{ marginTop: 12 }}>
-          <SkeletonCard />
-        </View>
-      </ScrollView>
+        </ScrollView>
+      </View>
     );
   }
 
   return (
-    <ScrollView
-      style={sharedStyles.screen}
-      contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
-      stickyHeaderIndices={[0]}
-    >
+    <View style={sharedStyles.screen}>
+      {!online ? <OfflineBanner /> : null}
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        stickyHeaderIndices={[0]}
+      >
       <AnimatedEntry delay={0}>
         <View style={styles.pageHeader}>
           <View>
@@ -244,12 +267,11 @@ export default function DashboardScreen() {
 
       <AnimatedEntry delay={300}>
         <View style={styles.menuGrid}>
-          {visibleItems.map((item, i) => (
+          {visibleItems.map((item) => (
             <WorkspaceCard
               key={item.key}
               item={item}
               count={counts[item.key as keyof Counts] || 0}
-              index={i}
             />
           ))}
         </View>
@@ -267,37 +289,29 @@ export default function DashboardScreen() {
           </View>
         </View>
       </AnimatedEntry>
-    </ScrollView>
+      </ScrollView>
+    </View>
   );
 }
 
-function WorkspaceCard({ item, count, index }: { item: MenuItem; count: number; index: number }) {
-  const hover = useSharedValue(0);
-  const liftStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: withSpring(hover.value ? -4 : 0, { damping: 17, stiffness: 220 }) }],
-  }));
-  const iconStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: withSpring(hover.value ? 1.08 : 1, { damping: 12, stiffness: 260 }) }],
-  }));
-  const arrowStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: withSpring(hover.value ? 4 : 0, { damping: 14, stiffness: 260 }) }],
-    opacity: withTiming(hover.value ? 1 : 0.55, { duration: 180 }),
-  }));
-
+function OfflineBanner() {
   return (
-    <AnimatedPressable
-      entering={FadeInUp.delay(260 + index * 60).duration(420).springify().damping(18)}
-      layout={Layout.springify().damping(18)}
-      style={[styles.menuCard, liftStyle]}
-      onHoverIn={() => { hover.value = withTiming(1, { duration: 180 }); }}
-      onHoverOut={() => { hover.value = withTiming(0, { duration: 180 }); }}
-      onPressIn={() => { hover.value = withTiming(1, { duration: 120 }); }}
-      onPressOut={() => { hover.value = withTiming(0, { duration: 220 }); }}
+    <View style={styles.offlineBanner}>
+      <Ionicons name="cloud-offline-outline" size={16} color="#8A5D0A" />
+      <Text style={styles.offlineBannerText}>No internet connection — data may not load.</Text>
+    </View>
+  );
+}
+
+function WorkspaceCard({ item, count }: { item: MenuItem; count: number }) {
+  return (
+    <Pressable
+      style={styles.menuCard}
       onPress={() => router.push(item.route)}
     >
-      <Animated.View style={[styles.menuMark, markToneStyle(item.tone), iconStyle]}>
+      <View style={[styles.menuMark, markToneStyle(item.tone)]}>
         <Ionicons name={item.icon} size={23} color={iconToneColor(item.tone)} />
-      </Animated.View>
+      </View>
       <View style={styles.menuBody}>
         <View style={styles.menuTitleRow}>
           <Text style={styles.menuLabel}>{item.label}</Text>
@@ -307,10 +321,10 @@ function WorkspaceCard({ item, count, index }: { item: MenuItem; count: number; 
         </View>
         <Text style={styles.menuSummary}>{item.summary}</Text>
       </View>
-      <Animated.View style={arrowStyle}>
+      <View>
         <Ionicons name="arrow-forward" size={20} color={colors.faint} />
-      </Animated.View>
-    </AnimatedPressable>
+      </View>
+    </Pressable>
   );
 }
 
@@ -323,6 +337,20 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     paddingBottom: 112,
     gap: 24,
+  },
+  offlineBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: colors.warningSoft,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+  },
+  offlineBannerText: {
+    flex: 1,
+    color: '#8A5D0A',
+    fontSize: 13,
+    fontWeight: '700',
   },
   pageHeader: {
     minHeight: 72,

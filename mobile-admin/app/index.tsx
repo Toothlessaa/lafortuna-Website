@@ -19,5 +19,5 @@ export default function Index() {
   }, []);
 
   if (!ready) return null;
-  return <Redirect href={hasSession ? '/dashboard' : '/login'} />;
+  return <Redirect href={hasSession ? '/dashboard' : '/welcome'} />;
 }

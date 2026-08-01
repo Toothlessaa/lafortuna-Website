@@ -2,12 +2,6 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, usePathname } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, {
-  Layout,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-} from 'react-native-reanimated';
 import { colors, softShadow } from '../theme';
 
 type TabDef = {
@@ -28,7 +22,6 @@ const TABS: TabDef[] = [
 
 export const BOTTOM_BAR_HEIGHT = 104;
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const glassBlurStyle = { backdropFilter: 'blur(14px)' } as object;
 
 export default function BottomTabBar() {
@@ -36,7 +29,7 @@ export default function BottomTabBar() {
   const insets = useSafeAreaInsets();
 
   return (
-    <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 14) }]}> 
+    <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: Math.max(insets.bottom, 14) }]}>
       <View style={[styles.container, glassBlurStyle]}>
         {TABS.map((tab) => {
           const isActive = pathname.startsWith(tab.activePattern);
@@ -48,28 +41,14 @@ export default function BottomTabBar() {
 }
 
 function TabItem({ tab, active }: { tab: TabDef; active: boolean }) {
-  const scale = useSharedValue(active ? 1.04 : 1);
-  const iconStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: withSpring(scale.value, { damping: 10, stiffness: 260 }) }],
-  }));
-
   return (
-    <AnimatedPressable
-      style={styles.tab}
-      onPressIn={() => { scale.value = 1.14; }}
-      onPressOut={() => { scale.value = active ? 1.04 : 1; }}
-      onHoverIn={() => { scale.value = 1.08; }}
-      onHoverOut={() => { scale.value = active ? 1.04 : 1; }}
-      onPress={() => router.push(tab.route)}
-    >
-      <Animated.View layout={Layout.springify().damping(16)} style={[styles.mark, active && styles.markActive]}>
-        <Animated.View style={iconStyle}>
-          <Ionicons name={active ? tab.activeIcon : tab.icon} size={23} color={active ? '#946200' : colors.faint} />
-        </Animated.View>
-      </Animated.View>
+    <Pressable style={styles.tab} onPress={() => router.push(tab.route)}>
+      <View style={[styles.mark, active && styles.markActive]}>
+        <Ionicons name={active ? tab.activeIcon : tab.icon} size={23} color={active ? '#946200' : colors.faint} />
+      </View>
       <Text style={[styles.tabLabel, active && styles.tabLabelActive]} numberOfLines={1}>{tab.label}</Text>
-      {active ? <Animated.View layout={Layout.springify().damping(16)} style={styles.activeUnderline} /> : null}
-    </AnimatedPressable>
+      {active ? <View style={styles.activeUnderline} /> : null}
+    </Pressable>
   );
 }
 

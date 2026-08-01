@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  Alert,
+  ActivityIndicator,
   Modal,
   Pressable,
   StyleSheet,
@@ -10,17 +10,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router, usePathname } from 'expo-router';
-import Animated, {
-  FadeIn,
-  FadeOut,
-  SlideInLeft,
-  SlideOutLeft,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-} from 'react-native-reanimated';
-import { supabase } from '../lib/supabase';
-import { colors, radii, softShadow } from '../theme';
+import { logout } from '../services/authService';
+import { colors, radii, shadow, softShadow } from '../theme';
 
 type LinkDef = {
   route: string;
@@ -38,32 +29,39 @@ const LINKS: LinkDef[] = [
   { route: '/messages', label: 'Messages', icon: 'chatbubbles-outline' },
 ];
 
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 const overlayBlurStyle = { backdropFilter: 'blur(12px)' } as object;
 
 export default function HamburgerMenu() {
   const [visible, setVisible] = useState(false);
+  const [confirmingSignOut, setConfirmingSignOut] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const pathname = usePathname();
   const { width } = useWindowDimensions();
   const drawerWidth = Math.min(width * 0.84, 344);
 
-  async function handleSignOut() {
+  function closeDrawer() {
     setVisible(false);
-    Alert.alert('Sign Out', 'Are you sure you want to sign out?', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Sign Out',
-        style: 'destructive',
-        onPress: async () => {
-          await supabase?.auth.signOut();
-          router.replace('/login');
-        },
-      },
-    ]);
+  }
+
+  function requestSignOut() {
+    setVisible(false);
+    setConfirmingSignOut(true);
+  }
+
+  function closeConfirmModal() {
+    if (signingOut) return;
+    setConfirmingSignOut(false);
+  }
+
+  async function handleSignOut() {
+    if (signingOut) return;
+    setSigningOut(true);
+    await logout();
+    router.replace('/login');
   }
 
   function navigate(route: string) {
-    setVisible(false);
+    closeDrawer();
     router.push(route);
   }
 
@@ -73,19 +71,9 @@ export default function HamburgerMenu() {
         <Ionicons name="menu-outline" size={24} color={colors.ink} />
       </Pressable>
 
-      <Modal visible={visible} transparent animationType="none" onRequestClose={() => setVisible(false)}>
-        <AnimatedPressable
-          entering={FadeIn.duration(180)}
-          exiting={FadeOut.duration(160)}
-          style={[styles.backdrop, overlayBlurStyle]}
-          onPress={() => setVisible(false)}
-        >
-          <AnimatedPressable
-            entering={SlideInLeft.duration(300).springify().damping(20)}
-            exiting={SlideOutLeft.duration(180)}
-            style={[styles.drawer, { width: drawerWidth }]}
-            onPress={(e) => e.stopPropagation()}
-          >
+      <Modal visible={visible} transparent animationType="none" onRequestClose={closeDrawer}>
+        <Pressable style={[styles.backdrop, overlayBlurStyle]} onPress={closeDrawer}>
+          <Pressable style={[styles.drawer, { width: drawerWidth }]} onPress={(e) => e.stopPropagation()}>
             <View style={styles.profileCard}>
               <View style={styles.avatar}>
                 <Text style={styles.avatarText}>LF</Text>
@@ -114,60 +102,63 @@ export default function HamburgerMenu() {
 
             <View style={styles.drawerFooter}>
               <View style={styles.divider} />
-              <SignOutButton onPress={handleSignOut} />
+              <SignOutButton onPress={requestSignOut} />
             </View>
-          </AnimatedPressable>
-        </AnimatedPressable>
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      <Modal visible={confirmingSignOut} transparent animationType="none" onRequestClose={closeConfirmModal}>
+        <Pressable style={styles.modalBackdrop} onPress={closeConfirmModal} disabled={signingOut}>
+          <Pressable style={styles.modalCard} onPress={(e) => e.stopPropagation()}>
+            <View style={styles.modalIcon}>
+              <Ionicons name="log-out-outline" size={26} color={colors.danger} />
+            </View>
+            <Text style={styles.modalTitle}>Sign out?</Text>
+            <Text style={styles.modalText}>You will be returned to the sign-in screen.</Text>
+            <View style={styles.modalActions}>
+              <Pressable
+                style={[styles.modalBtn, styles.modalCancel]}
+                onPress={closeConfirmModal}
+                disabled={signingOut}
+              >
+                <Text style={styles.modalCancelText}>Cancel</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.modalBtn, styles.modalOk]}
+                onPress={handleSignOut}
+                disabled={signingOut}
+              >
+                {signingOut ? (
+                  <ActivityIndicator size="small" color="#fff" />
+                ) : (
+                  <Text style={styles.modalOkText}>Sign Out</Text>
+                )}
+              </Pressable>
+            </View>
+          </Pressable>
+        </Pressable>
       </Modal>
     </>
   );
 }
 
 function DrawerItem({ link, active, onPress }: { link: LinkDef; active: boolean; onPress: () => void }) {
-  const hover = useSharedValue(active ? 1 : 0);
-  const rowStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: withSpring(hover.value ? 2 : 0, { damping: 16, stiffness: 220 }) }],
-  }));
-  const iconStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: withSpring(active || hover.value ? 1.08 : 1, { damping: 12, stiffness: 260 }) }],
-  }));
-
   return (
-    <AnimatedPressable
-      style={[styles.navItem, active && styles.navItemActive, rowStyle]}
-      onHoverIn={() => { hover.value = 1; }}
-      onHoverOut={() => { hover.value = active ? 1 : 0; }}
-      onPressIn={() => { hover.value = 1; }}
-      onPressOut={() => { hover.value = active ? 1 : 0; }}
-      onPress={onPress}
-    >
+    <Pressable style={[styles.navItem, active && styles.navItemActive]} onPress={onPress}>
       {active ? <View style={styles.activeRail} /> : null}
-      <Animated.View style={iconStyle}>
-        <Ionicons name={link.icon} size={22} color={active ? '#946200' : colors.muted} />
-      </Animated.View>
+      <Ionicons name={link.icon} size={22} color={active ? '#946200' : colors.muted} />
       <Text style={[styles.navText, active && styles.navTextActive]}>{link.label}</Text>
-    </AnimatedPressable>
+    </Pressable>
   );
 }
 
 function SignOutButton({ onPress }: { onPress: () => void }) {
-  const scale = useSharedValue(1);
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: withSpring(scale.value, { damping: 12, stiffness: 260 }) }],
-  }));
-
   return (
-    <AnimatedPressable
-      style={[styles.signOutItem, animatedStyle]}
-      onHoverIn={() => { scale.value = 1.02; }}
-      onHoverOut={() => { scale.value = 1; }}
-      onPressIn={() => { scale.value = 0.98; }}
-      onPressOut={() => { scale.value = 1; }}
-      onPress={onPress}
-    >
+    <Pressable style={styles.signOutItem} onPress={onPress}>
       <Ionicons name="log-out-outline" size={19} color={colors.danger} />
       <Text style={styles.signOutText}>Sign out</Text>
-    </AnimatedPressable>
+    </Pressable>
   );
 }
 
@@ -306,6 +297,74 @@ const styles = StyleSheet.create({
   },
   signOutText: {
     color: colors.danger,
+    fontSize: 15,
+    fontWeight: '900',
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.5)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 24,
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 340,
+    backgroundColor: colors.surface,
+    borderRadius: radii.xl,
+    padding: 24,
+    alignItems: 'center',
+    gap: 12,
+    ...shadow,
+  },
+  modalIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 20,
+    backgroundColor: colors.dangerSoft,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalTitle: {
+    color: colors.ink,
+    fontSize: 19,
+    fontWeight: '900',
+    letterSpacing: -0.4,
+  },
+  modalText: {
+    color: colors.muted,
+    fontSize: 14,
+    lineHeight: 20,
+    textAlign: 'center',
+  },
+  modalActions: {
+    flexDirection: 'row',
+    gap: 12,
+    marginTop: 8,
+    alignSelf: 'stretch',
+  },
+  modalBtn: {
+    flex: 1,
+    minHeight: 50,
+    borderRadius: 16,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  modalCancel: {
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  modalCancelText: {
+    color: colors.ink,
+    fontSize: 15,
+    fontWeight: '900',
+  },
+  modalOk: {
+    backgroundColor: colors.danger,
+  },
+  modalOkText: {
+    color: '#fff',
     fontSize: 15,
     fontWeight: '900',
   },

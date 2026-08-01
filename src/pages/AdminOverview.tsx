@@ -3,6 +3,20 @@ import AdminPageShell from '../components/AdminPageShell';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { supabase } from '../lib/supabaseClient';
 
+const APP_REPO = 'Toothlessaa/lafortuna-Website';
+const APP_DEFAULT_APK_URL = `https://github.com/${APP_REPO}/releases/latest/download/app-release.apk`;
+
+type AppRelease = {
+  tag_name: string;
+  published_at: string;
+  assets: { name: string; size: number; browser_download_url: string }[];
+};
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 type SummaryData = {
   population: number;
   officials: number;
@@ -29,6 +43,21 @@ type SummaryData = {
 export default function AdminOverview() {
   const [summary, setSummary] = useState<SummaryData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [appRelease, setAppRelease] = useState<AppRelease | null>(null);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const res = await fetch(`https://api.github.com/repos/${APP_REPO}/releases/latest`);
+        if (res.ok) {
+          const data = (await res.json()) as AppRelease;
+          if (data.assets?.some((a) => a.name.endsWith('.apk'))) setAppRelease(data);
+        }
+      } catch {
+        // Keep null; the download button still works via the stable fallback URL.
+      }
+    })();
+  }, []);
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
@@ -124,6 +153,47 @@ export default function AdminOverview() {
           </section>
         </div>
       ) : null}
+
+      <section className={summary ? 'mt-8' : ''}>
+        <h2 className="mb-3 flex items-center gap-2 text-sm font-black uppercase tracking-[0.16em] text-slate-500">
+          <span className="h-px flex-1 bg-slate-200" />
+          <span>Mobile Admin App</span>
+          <span className="h-px flex-1 bg-slate-200" />
+        </h2>
+        <div className="flex flex-col gap-5 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-4">
+            <div className="shrink-0 rounded-xl bg-sky-100 p-3 text-sky-800">
+              <PhoneIcon />
+            </div>
+            <div>
+              <p className="font-serif text-xl font-bold text-slate-900">La Fortuna Admin App</p>
+              <p className="mt-1 max-w-md text-sm leading-6 text-slate-600">
+                Download the latest APK to install or update the admin app on your Android phone.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+                {appRelease ? (
+                  <>
+                    <span>Version: {appRelease.tag_name}</span>
+                    <span>Size: {formatFileSize(appRelease.assets[0].size)}</span>
+                    <span>Updated: {new Date(appRelease.published_at).toLocaleDateString()}</span>
+                  </>
+                ) : (
+                  <span>Version: v1.0</span>
+                )}
+              </div>
+            </div>
+          </div>
+          <a
+            href={appRelease?.assets[0]?.browser_download_url ?? APP_DEFAULT_APK_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-sky-800 px-6 py-3.5 text-sm font-black text-white transition-colors duration-200 hover:bg-sky-900"
+          >
+            <DownloadIcon />
+            Download APK
+          </a>
+        </div>
+      </section>
     </AdminPageShell>
   );
 }
@@ -210,4 +280,10 @@ function BugIcon() {
 }
 function ProgramIcon() {
   return <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2M9 5h6m-3 4v6m-3-3h6" strokeLinecap="round" strokeLinejoin="round"/></svg>;
+}
+function PhoneIcon() {
+  return <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.6"><rect x="7" y="2" width="10" height="20" rx="2.5"/><path d="M11 18.5h2" strokeLinecap="round"/></svg>;
+}
+function DownloadIcon() {
+  return <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.2"><path d="M12 4v12m0 0 5-5m-5 5-5-5M4 20h16" strokeLinecap="round" strokeLinejoin="round"/></svg>;
 }

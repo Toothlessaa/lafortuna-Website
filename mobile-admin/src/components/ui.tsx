@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { type ReactNode } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -11,18 +11,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import Animated, {
-  Easing,
-  runOnJS,
-  useAnimatedReaction,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
 import { colors, radii, shadow, softShadow } from '../theme';
-
-const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
 type HeaderProps = {
   title: string;
@@ -82,30 +71,17 @@ type PrimaryButtonProps = PressableProps & {
 
 export function PrimaryButton({ label, loading, variant = 'navy', icon, style, disabled, ...props }: PrimaryButtonProps) {
   const isDisabled = disabled || loading;
-  const pressedScale = useSharedValue(1);
-  const animatedStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: pressedScale.value }],
-  }));
 
   return (
-    <AnimatedPressable
+    <Pressable
       {...props}
       disabled={isDisabled}
-      onPressIn={(e) => {
-        pressedScale.value = withSpring(0.975, { damping: 14, stiffness: 240 });
-        props.onPressIn?.(e);
-      }}
-      onPressOut={(e) => {
-        pressedScale.value = withSpring(1, { damping: 12, stiffness: 260 });
-        props.onPressOut?.(e);
-      }}
       style={[
         styles.button,
         variant === 'gold' && styles.buttonGold,
         variant === 'danger' && styles.buttonDanger,
         variant === 'ghost' && styles.buttonGhost,
         isDisabled && styles.buttonDisabled,
-        animatedStyle,
         style,
       ]}
     >
@@ -117,7 +93,7 @@ export function PrimaryButton({ label, loading, variant = 'navy', icon, style, d
           <Text style={[styles.buttonText, variant === 'ghost' && styles.buttonTextGhost]}>{label}</Text>
         </View>
       )}
-    </AnimatedPressable>
+    </Pressable>
   );
 }
 
@@ -130,69 +106,30 @@ type MetricProps = {
 };
 
 export function MetricCard({ label, value, tone = 'navy', icon, chip = 'Live' }: MetricProps) {
-  const hover = useSharedValue(0);
   const toneStyle = {
     navy: { bg: '#EEF2FF', color: colors.navy },
     gold: { bg: colors.goldSoft, color: '#946200' },
     success: { bg: colors.successSoft, color: colors.success },
     info: { bg: colors.infoSoft, color: colors.info },
   }[tone];
-  const cardStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: withSpring(hover.value ? -4 : 0, { damping: 16, stiffness: 220 }) }],
-  }));
-  const iconStyle = useAnimatedStyle(() => ({
-    transform: [{ scale: withSpring(hover.value ? 1.08 : 1, { damping: 12, stiffness: 260 }) }],
-  }));
 
   return (
-    <AnimatedPressable
-      style={[styles.metric, cardStyle]}
-      onHoverIn={() => { hover.value = withTiming(1, { duration: 180 }); }}
-      onHoverOut={() => { hover.value = withTiming(0, { duration: 180 }); }}
-      onPressIn={() => { hover.value = withTiming(1, { duration: 120 }); }}
-      onPressOut={() => { hover.value = withTiming(0, { duration: 220 }); }}
-    >
+    <View style={styles.metric}>
       <View style={styles.metricTop}>
         {icon ? (
-          <Animated.View style={[styles.metricIcon, { backgroundColor: toneStyle.bg }, iconStyle]}>
+          <View style={[styles.metricIcon, { backgroundColor: toneStyle.bg }]}>
             <Ionicons name={icon} size={23} color={toneStyle.color} />
-          </Animated.View>
+          </View>
         ) : null}
         <View style={styles.metricChip}>
           <View style={[styles.metricChipDot, { backgroundColor: toneStyle.color }]} />
           <Text style={styles.metricChipText}>{chip}</Text>
         </View>
       </View>
-      <AnimatedCounter value={value} style={styles.metricValue} />
+      <Text style={styles.metricValue}>{typeof value === 'number' ? value.toLocaleString() : value}</Text>
       <Text style={styles.metricLabel}>{label}</Text>
-    </AnimatedPressable>
+    </View>
   );
-}
-
-function AnimatedCounter({ value, style }: { value: number | string; style?: object }) {
-  const target = typeof value === 'number' ? value : Number(value);
-  const canAnimate = Number.isFinite(target);
-  const animatedValue = useSharedValue(0);
-  const [display, setDisplay] = useState(0);
-
-  useEffect(() => {
-    if (!canAnimate) return;
-    animatedValue.value = 0;
-    animatedValue.value = withTiming(target, {
-      duration: 850,
-      easing: Easing.out(Easing.cubic),
-    });
-  }, [animatedValue, canAnimate, target]);
-
-  useAnimatedReaction(
-    () => Math.round(animatedValue.value),
-    (current, previous) => {
-      if (current !== previous) runOnJS(setDisplay)(current);
-    },
-    []
-  );
-
-  return <Text style={style}>{canAnimate ? display.toLocaleString() : value}</Text>;
 }
 
 export const sharedStyles = StyleSheet.create({
@@ -341,9 +278,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     borderWidth: 1,
     borderColor: colors.line,
-  },
-  buttonPressed: {
-    opacity: 0.88,
   },
   buttonDisabled: {
     opacity: 0.6,

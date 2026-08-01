@@ -27,6 +27,13 @@
       "expo-router",
       "expo-secure-store",
       [
+        "expo-notifications",
+        {
+          "color": "#0B1D3A",
+          "defaultChannel": "requests"
+        }
+      ],
+      [
         "expo-image-picker",
         {
           "photosPermission": "Select photos for announcement and achievement images."
