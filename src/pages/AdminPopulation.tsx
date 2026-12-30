@@ -63,6 +63,7 @@ const HOUSEHOLD_PAGE_SIZE = 20;
 const VIEW_MODE_KEY = 'population-view-mode';
 
 export default function AdminPopulation() {
+  const [loadError, setLoadError] = useState('');
   const [loading, setLoading] = useState(true);
   const [stats, setStats] = useState<Stats | null>(null);
   const [purokData, setPurokData] = useState<PurokRow[]>([]);
@@ -99,6 +100,7 @@ export default function AdminPopulation() {
       supabase!.rpc('get_population_by_purok', { p_sitio: s }),
     ]);
 
+    if (statsR.error || purokR.error) setLoadError('Could not load population statistics.');
     if (statsR.data && statsR.data[0]) {
       const d = statsR.data[0] as Record<string, number>;
       setStats({
@@ -122,7 +124,7 @@ export default function AdminPopulation() {
 
   const fetchResidents = useCallback(async (q: string, pg: number, s: string, age: string, sex: string, civilStatus: string, category: string) => {
     if (!supabase) return;
-    const { data } = await supabase!.rpc('search_residents', {
+    const { data, error } = await supabase!.rpc('search_residents', {
       p_search: q,
       p_page: pg,
       p_page_size: PAGE_SIZE,
@@ -132,7 +134,7 @@ export default function AdminPopulation() {
       p_civil_status: civilStatus,
       p_category: category,
     });
-    if (!data) return;
+    if (error || !data) { setLoadError('Could not load the resident directory.'); return; }
     const result = data as { total: number; data: ResidentRow[] };
     setResidents(result.data);
     setTotalResidents(result.total);
@@ -141,14 +143,14 @@ export default function AdminPopulation() {
   const fetchHouseholds = useCallback(async (q: string, pg: number, s: string) => {
     if (!supabase) return;
     setHouseholdsLoading(true);
-    const { data } = await supabase!.rpc('search_households_with_residents', {
+    const { data, error } = await supabase!.rpc('search_households_with_residents', {
       p_search: q,
       p_page: pg,
       p_page_size: HOUSEHOLD_PAGE_SIZE,
       p_sitio: s,
     });
     setHouseholdsLoading(false);
-    if (!data) return;
+    if (error || !data) { setLoadError('Could not load the household directory.'); return; }
     const result = data as { total: number; data: HouseholdGroup[] };
     setHouseholds(result.data);
     setTotalHouseholds(result.total);
@@ -156,8 +158,8 @@ export default function AdminPopulation() {
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
-    void loadData(activeSitio);
-    setLoading(false);
+    setLoading(true);
+    void loadData(activeSitio).finally(() => setLoading(false));
   }, [activeSitio, loadData]);
 
   useEffect(() => {
@@ -192,7 +194,7 @@ export default function AdminPopulation() {
   const handleSearch = () => {
     setPage(0);
     setHouseholdPage(0);
-    setSearch(searchInput);
+    setSearch(searchInput.trim());
   };
 
   const handleSitioClick = (s: string) => {
@@ -236,17 +238,20 @@ export default function AdminPopulation() {
     if (!supabase || exporting) return;
     setExporting(true);
     try {
-      const { data } = await supabase.rpc('search_households_with_residents', {
-        p_search: search,
-        p_page: 0,
-        p_page_size: 10000,
-        p_sitio: activeSitio,
-      });
-      if (!data) return;
-      const result = data as { total: number; data: HouseholdGroup[] };
-
+      const groups: HouseholdGroup[] = [];
+      for (let page = 0; ; page++) {
+        const { data, error } = await supabase.rpc('search_households_with_residents', {
+          p_search: search, p_page: page, p_page_size: 100, p_sitio: activeSitio,
+        });
+        if (error || !data || data.total !== totalHouseholds || !data.data.length) {
+          setLoadError('The household directory changed or could not be exported.');
+          return;
+        }
+        groups.push(...data.data);
+        if (groups.length >= data.total) break;
+      }
       const rows: Record<string, string | number>[] = [];
-      for (const h of result.data) {
+      for (const h of groups) {
         const base = { Household: h.household_code, Purok: h.purok ?? '', Sitio: h.sitio ?? '' };
         if (h.residents.length === 0) {
           rows.push({ ...base, Member: '', Age: '', Sex: '', 'Civil Status': '', Occupation: '', Category: '' });
@@ -326,6 +331,9 @@ export default function AdminPopulation() {
 
   return (
     <AdminPageShell title="Population">
+      {loadError && <p role="alert" className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-800">
+        {loadError} <button type="button" className="underline" onClick={() => window.location.reload()}>Retry</button>
+      </p>}
       <div className="grid min-w-0 gap-6">
         {/* Sitio Filter Pills */}
         {sitios.length > 0 ? (
@@ -443,6 +451,7 @@ export default function AdminPopulation() {
                   type="text"
                   placeholder={viewMode === 'flat' ? 'Search name, purok, category…' : 'Search name, code, purok…'}
                   value={searchInput}
+                  maxLength={150}
                   onChange={(e) => { setSearchInput(e.target.value); }}
                   onKeyDown={(e) => { if (e.key === 'Enter') handleSearch(); }}
                   className="min-w-0 flex-1 rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-900 placeholder-slate-400 focus:border-emerald-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 sm:w-56 sm:flex-none"

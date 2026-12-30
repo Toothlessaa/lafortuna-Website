@@ -165,7 +165,8 @@ export default function AdminDocumentTypes() {
     const name = String(fd.get('name')).trim();
     if (!name) { setError('Name is required.'); return; }
     const isPaid = fd.get('is_paid') === 'on';
-    const defaultFee = Number(fd.get('default_fee'));
+    const defaultFee = isPaid ? Number(fd.get('default_fee')) : 0;
+    if (isPaid && defaultFee <= 0) { setError('Enter a positive cash fee for paid documents.'); return; }
     const sortOrder = Number(fd.get('sort_order'));
     const payload = { name, is_paid: isPaid, default_fee: defaultFee, sort_order: sortOrder, updated_at: new Date().toISOString() };
     const result = editing

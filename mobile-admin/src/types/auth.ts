@@ -16,7 +16,6 @@ export type AuthUser = {
   id: string;
   email: string;
   role: string | null;
-  purokId: string | null;
 };
 
 export type AuthResult = {

@@ -7,7 +7,7 @@ import HeroSection from '../components/HeroSection';
 import SectionHeader from '../components/SectionHeader';
 import { useBarangayStats } from '../lib/useBarangayStats';
 import { communityValues, emergencyContacts, fallbackAnnouncements, fallbackCaptainMessage, fallbackOfficials, featuredOrdinance, homeTrustCards, services, siteSettings } from '../data';
-import { supabase } from '../lib/supabaseClient';
+import { fetchDocumentTypes, supabase } from '../lib/supabaseClient';
 import { useImageOrientation } from '../lib/useImageOrientation';
 import type { Announcement, Official } from '../types';
 
@@ -70,6 +70,7 @@ function matchesPosition(position: string, keywords: string[]) {
 
 export default function Home() {
   const { population } = useBarangayStats();
+  const [fees, setFees] = useState<Map<string, number>>(new Map());
   const [announcements, setAnnouncements] = useState<Announcement[]>(fallbackAnnouncements);
   const [officials, setOfficials] = useState<Official[]>(fallbackOfficials);
 
@@ -91,6 +92,7 @@ export default function Home() {
     }
 
     void loadHomeData();
+    void fetchDocumentTypes().then(rows => setFees(new Map(rows.map(row => [row.name, row.default_fee]))));
   }, []);
 
   return (
@@ -143,8 +145,8 @@ export default function Home() {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-black leading-tight">{service.name}</p>
-                    {typeof service.fee === 'number' && service.fee > 0 ? (
-                      <p className="mt-0.5 text-xs font-bold text-amber-300">PHP {service.fee.toFixed(2)}</p>
+                    {fees.get(service.name) ? (
+                      <p className="mt-0.5 text-xs font-bold text-amber-300">PHP {fees.get(service.name)?.toFixed(2)}</p>
                     ) : null}
                   </div>
                   <svg aria-hidden="true" className="h-5 w-5 shrink-0 text-white/40 transition-all duration-200 group-hover:translate-x-0.5 group-hover:text-white/80" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

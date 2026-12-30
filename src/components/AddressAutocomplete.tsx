@@ -8,40 +8,36 @@ type Props = {
   placeholder?: string;
   error?: string;
   className?: string;
-  fetchSuggestions?: () => Promise<AddressSuggestion[]>;
+  fetchSuggestions?: (query: string) => Promise<AddressSuggestion[]>;
 };
 
 export default function AddressAutocomplete({ value, onChange, placeholder, error, className, fetchSuggestions }: Props) {
-  const [suggestions, setSuggestions] = useState<AddressSuggestion[]>([]);
+  const [focused, setFocused] = useState(false);
   const [filtered, setFiltered] = useState<AddressSuggestion[]>([]);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
-  const [ready, setReady] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
-    (fetchSuggestions || fetchAddressSuggestions)().then((data) => {
-      setSuggestions(data);
-      setReady(true);
-    });
-  }, [fetchSuggestions]);
-
-  useEffect(() => {
-    if (!ready) return;
-    if (!value.trim()) {
-      setFiltered([]);
-      setOpen(false);
-      return;
-    }
-    const q = value.toLowerCase();
-    const matches = suggestions.filter((s) => s.label.toLowerCase().includes(q));
-    setFiltered(matches);
-    setOpen(matches.length > 0);
+    setFiltered([]);
+    setOpen(false);
     setActiveIndex(-1);
-  }, [ready, value, suggestions]);
+    const q = value.trim().toLowerCase();
+    if (!focused || !q || (fetchSuggestions && q.length < 2)) return;
+    let current = true;
+    const timer = window.setTimeout(async () => {
+      const matches = fetchSuggestions ? await fetchSuggestions(q)
+        : (await fetchAddressSuggestions()).filter(s => s.label.toLowerCase().includes(q));
+      if (!current) return;
+      setFiltered(matches);
+      setOpen(matches.length > 0);
+    }, fetchSuggestions ? 250 : 0);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [focused, value, fetchSuggestions]);
 
   function select(s: AddressSuggestion) {
+    setFocused(false);
     onChange(s.value);
     setOpen(false);
     setActiveIndex(-1);
@@ -87,7 +83,7 @@ export default function AddressAutocomplete({ value, onChange, placeholder, erro
   }, [activeIndex, filtered]);
 
   function handleBlur() {
-    setTimeout(() => setOpen(false), 200);
+    setFocused(false);
   }
 
   return (
@@ -97,9 +93,9 @@ export default function AddressAutocomplete({ value, onChange, placeholder, erro
         type="text"
         className={className || ''}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => { setFocused(true); onChange(e.target.value); }}
         onKeyDown={handleKeyDown}
-        onFocus={() => { if (filtered.length > 0) setOpen(true); }}
+        onFocus={() => setFocused(true)}
         onBlur={handleBlur}
         placeholder={placeholder}
         autoComplete="off"
@@ -112,6 +108,7 @@ export default function AddressAutocomplete({ value, onChange, placeholder, erro
           {filtered.map((s, i) => (
             <li
               key={s.value}
+              onMouseDown={e => e.preventDefault()}
               onClick={() => select(s)}
               className={`cursor-pointer px-3 py-2 text-sm ${
                 i === activeIndex

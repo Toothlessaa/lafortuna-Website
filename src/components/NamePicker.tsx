@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { fetchAllResidents } from '../lib/nameSuggestions';
+import { searchResidentNames } from '../lib/nameSuggestions';
 import type { ResidentName } from '../lib/nameSuggestions';
 
 type Props = {
@@ -12,34 +12,29 @@ type Props = {
 };
 
 export default function NamePicker({ value, onChange, onSelect, placeholder, error, className }: Props) {
-  const [residents, setResidents] = useState<ResidentName[]>([]);
+  const [focused, setFocused] = useState(false);
   const [filtered, setFiltered] = useState<ResidentName[]>([]);
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const listRef = useRef<HTMLUListElement>(null);
 
   useEffect(() => {
-    fetchAllResidents().then(setResidents);
-  }, []);
-
-  useEffect(() => {
-    if (!value.trim()) {
-      setFiltered([]);
-      setOpen(false);
-      return;
-    }
-    const q = value.toLowerCase();
-    const matches = residents.filter(
-      (r) =>
-        (r.last_name || '').toLowerCase().includes(q) ||
-        (r.first_name || '').toLowerCase().includes(q),
-    );
-    setFiltered(matches);
-    setOpen(matches.length > 0);
+    setFiltered([]);
+    setOpen(false);
     setActiveIndex(-1);
-  }, [value, residents]);
+    if (!focused || value.trim().length < 2) return;
+    let current = true;
+    const timer = window.setTimeout(async () => {
+      const matches = await searchResidentNames(value);
+      if (!current) return;
+      setFiltered(matches);
+      setOpen(matches.length > 0);
+    }, 250);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [value, focused]);
 
   function select(r: ResidentName) {
+    setFocused(false);
     onChange(r.last_name || '');
     onSelect({
       family_name: r.last_name || '',
@@ -91,7 +86,7 @@ export default function NamePicker({ value, onChange, onSelect, placeholder, err
   }, [activeIndex, filtered]);
 
   function handleBlur() {
-    setTimeout(() => setOpen(false), 200);
+    setFocused(false);
   }
 
   function formatLabel(r: ResidentName): string {
@@ -104,9 +99,9 @@ export default function NamePicker({ value, onChange, onSelect, placeholder, err
         type="text"
         className={className || ''}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => { setFocused(true); onChange(e.target.value); }}
         onKeyDown={handleKeyDown}
-        onFocus={() => { if (filtered.length > 0) setOpen(true); }}
+        onFocus={() => setFocused(true)}
         onBlur={handleBlur}
         placeholder={placeholder}
         autoComplete="off"
@@ -118,7 +113,8 @@ export default function NamePicker({ value, onChange, onSelect, placeholder, err
         >
           {filtered.map((r, i) => (
             <li
-              key={`${r.last_name}-${r.first_name}-${r.middle_name}`}
+              key={r.id}
+              onMouseDown={e => e.preventDefault()}
               onClick={() => select(r)}
               className={`cursor-pointer px-3 py-2 text-sm ${
                 i === activeIndex

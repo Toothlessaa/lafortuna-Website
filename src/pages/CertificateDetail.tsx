@@ -74,12 +74,6 @@ export default function CertificateDetail() {
 
     if (revokeErr) { setError(revokeErr.message); setRevoking(false); return; }
 
-    await supabase.from('certificate_audit_logs').insert({
-      action: 'certificate_revoked',
-      entity_type: 'certificate',
-      entity_id: cert.id,
-      new_values: { reason: revokeReason },
-    });
 
     setConfirmRevoke(false);
     setRevokeReason('');

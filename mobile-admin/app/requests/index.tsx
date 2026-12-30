@@ -29,20 +29,22 @@ const STATUS_COLORS: Record<string, string> = {
 export default function RequestsListScreen() {
   const [requests, setRequests] = useState<DocumentRequest[]>([]);
   const [statusFilter, setStatusFilter] = useState('All');
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
   const load = useCallback(async () => {
     const client = supabase;
     if (!client) return;
-    const { data } = await client
-      .from('document_requests')
-      .select('*')
-      .order('created_at', { ascending: false })
-      .limit(50);
-    if (data) setRequests(data as DocumentRequest[]);
+    const query = client.from('document_requests').select('*',{count:'exact'})
+      .order('created_at', { ascending: false }).order('id');
+    if (statusFilter !== 'All') query.eq('status', statusFilter);
+    const { data, count } = await query.range(page*50,page*50+49);
+    setRequests(data ?? []);
+    setTotal(count ?? 0);
     setLoading(false);
-  }, []);
+  }, [page,statusFilter]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -62,15 +64,6 @@ export default function RequestsListScreen() {
     await load();
     setRefreshing(false);
   }
-
-  const filtered = statusFilter === 'All'
-    ? requests
-    : requests.filter((r) => r.status === statusFilter);
-
-  const counts = requests.reduce((acc, r) => {
-    acc[r.status] = (acc[r.status] || 0) + 1;
-    return acc;
-  }, {} as Record<string, number>);
 
   if (loading) {
     return (
@@ -98,13 +91,17 @@ export default function RequestsListScreen() {
         />
 
         <ScrollableTabs
-          items={STATUSES.map((s) => ({ key: s, label: s, count: s === 'All' ? requests.length : (counts[s] ?? 0) }))}
+          items={STATUSES.map((s) => ({ key: s, label: s, count: s === statusFilter ? total : 0 }))}
           selected={statusFilter}
-          onSelect={setStatusFilter}
+          onSelect={s => { setStatusFilter(s); setPage(0); }}
         />
 
         <FlatList
-          data={filtered}
+          data={requests}
+          ListFooterComponent={<View style={{flexDirection:'row',justifyContent:'space-between',padding:16}}>
+            {page > 0 && <Text onPress={()=>setPage(page-1)}>Previous</Text>}
+            {total > (page+1)*50 && <Text onPress={()=>setPage(page+1)}>Next</Text>}
+          </View>}
           keyExtractor={(item) => item.id}
           contentContainerStyle={styles.list}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}

@@ -4,6 +4,7 @@ import Footer from './components/Footer';
 import LoadingSpinner from './components/LoadingSpinner';
 import MobileQuickActions from './components/MobileQuickActions';
 import Navbar from './components/Navbar';
+import StaffAccess, { RequireRole } from './components/StaffAccess';
 import { trackPageView } from './lib/analytics';
 
 const Home = lazy(() => import('./pages/Home'));
@@ -29,7 +30,6 @@ const AdminOverview = lazy(() => import('./pages/AdminOverview'));
 const AdminAchievements = lazy(() => import('./pages/AdminAchievements'));
 const AdminOrdinances = lazy(() => import('./pages/AdminOrdinances'));
 const AdminMedicines = lazy(() => import('./pages/AdminMedicines'));
-const AdminFees = lazy(() => import('./pages/AdminFees'));
 const AdminRevenue = lazy(() => import('./pages/AdminRevenue'));
 const AdminReleased = lazy(() => import('./pages/AdminReleased'));
 const AdminAnnouncements = lazy(() => import('./pages/AdminAnnouncements'));
@@ -54,18 +54,12 @@ const AgricultureBeneficiaries = lazy(() => import('./pages/AgricultureBeneficia
 const AdminAgriProducts = lazy(() => import('./pages/AdminAgriProducts'));
 const AdminPopulation = lazy(() => import('./pages/AdminPopulation'));
 const AdminBarangayStats = lazy(() => import('./pages/AdminBarangayStats'));
-const PurokMembers = lazy(() => import('./pages/PurokMembers'));
 const CertificateCreate = lazy(() => import('./pages/CertificateCreate'));
 const CertificateTemplates = lazy(() => import('./pages/CertificateTemplates'));
 const GeneratedCertificates = lazy(() => import('./pages/GeneratedCertificates'));
 const CertificateSignatories = lazy(() => import('./pages/CertificateSignatories'));
 const CertificateSettings = lazy(() => import('./pages/CertificateSettings'));
 const CertificateDetail = lazy(() => import('./pages/CertificateDetail'));
-// const PurokActivities = lazy(() => import('./pages/PurokActivities'));
-// const PurokAttendance = lazy(() => import('./pages/PurokAttendance'));
-// const PurokPayments = lazy(() => import('./pages/PurokPayments'));
-// const PurokClearances = lazy(() => import('./pages/PurokClearances'));
-// const CheckCompliance = lazy(() => import('./pages/CheckCompliance'));
 
 export default function App() {
   const location = useLocation();
@@ -94,27 +88,45 @@ export default function App() {
             <Route path="/contact" element={<Contact />} />
             <Route path="/achievements" element={<Achievements />} />
             <Route path="/agriculture" element={<Agriculture />} />
-            {/* <Route path="/check-compliance" element={<CheckCompliance />} /> */}
             <Route path="/ordinances" element={<Ordinances />} />
             <Route path="/ordinances/:id" element={<OrdinanceDetails />} />
             <Route path="/assistant" element={<Assistant />} />
             <Route path="/medicines" element={<Medicines />} />
-            <Route path="/admin" element={<AdminOverview />} />
             <Route path="/admin/login" element={<AdminLogin />} />
+            <Route element={<StaffAccess />}>
+            <Route path="/admin/overview" element={<AdminOverview />} />
+            <Route element={<RequireRole role="super_admin" />}>
+              <Route path="/admin" element={<AdminOverview />} />
+              <Route path="/admin/fees" element={<AdminDocumentTypes />} />
+              <Route path="/admin/document-types" element={<AdminDocumentTypes />} />
+              <Route path="/admin/certificates/templates" element={<CertificateTemplates />} />
+              <Route path="/admin/certificates/signatories" element={<CertificateSignatories />} />
+              <Route path="/admin/certificates/settings" element={<CertificateSettings />} />
+            </Route>
+            <Route element={<RequireRole role="secretary" />}>
             <Route path="/admin/dashboard" element={<AdminDashboard />} />
             <Route path="/admin/population" element={<AdminPopulation />} />
+            <Route path="/admin/released" element={<AdminReleased />} />
+            <Route path="/admin/certificates/create" element={<CertificateCreate />} />
+            <Route path="/admin/certificates/generated" element={<GeneratedCertificates />} />
+            <Route path="/admin/certificates/:id" element={<CertificateDetail />} />
+            </Route>
+            <Route element={<RequireRole role="treasurer" />}>
+              <Route path="/admin/revenue" element={<AdminRevenue />} />
+            </Route>
+            <Route element={<RequireRole role="medicines_admin" />}>
+              <Route path="/admin/medicines" element={<AdminMedicines />} />
+            </Route>
+            <Route element={<RequireRole role="content_manager" />}>
             <Route path="/admin/achievements" element={<AdminAchievements />} />
             <Route path="/admin/ordinances" element={<AdminOrdinances />} />
-            <Route path="/admin/medicines" element={<AdminMedicines />} />
-            <Route path="/admin/fees" element={<AdminFees />} />
-            <Route path="/admin/revenue" element={<AdminRevenue />} />
-            <Route path="/admin/released" element={<AdminReleased />} />
             <Route path="/admin/announcements" element={<AdminAnnouncements />} />
             <Route path="/admin/barangay-stats" element={<AdminBarangayStats />} />
             <Route path="/admin/officials" element={<AdminOfficials />} />
             <Route path="/admin/messages" element={<AdminMessages />} />
-            <Route path="/admin/document-types" element={<AdminDocumentTypes />} />
             <Route path="/admin/projects" element={<AdminProjects />} />
+            </Route>
+            <Route element={<RequireRole role="agriculture_admin" />}>
             <Route path="/admin/agriculture" element={<AdminAgricultureDashboard />} />
             <Route path="/admin/agriculture/dashboard" element={<AdminAgricultureDashboard />} />
             <Route path="/admin/agriculture/guides" element={<AdminAgriculture />} />
@@ -131,17 +143,8 @@ export default function App() {
             <Route path="/admin/agriculture/downloads" element={<AdminDownloads />} />
             <Route path="/admin/agriculture/beneficiaries/:programId" element={<AgricultureBeneficiaries />} />
             <Route path="/admin/agriculture/products" element={<AdminAgriProducts />} />
-            <Route path="/admin/purok/members" element={<PurokMembers />} />
-            <Route path="/admin/certificates/create" element={<CertificateCreate />} />
-            <Route path="/admin/certificates/templates" element={<CertificateTemplates />} />
-            <Route path="/admin/certificates/generated" element={<GeneratedCertificates />} />
-            <Route path="/admin/certificates/signatories" element={<CertificateSignatories />} />
-            <Route path="/admin/certificates/settings" element={<CertificateSettings />} />
-            <Route path="/admin/certificates/:id" element={<CertificateDetail />} />
-            {/* <Route path="/admin/purok/activities" element={<PurokActivities />} /> */}
-            {/* <Route path="/admin/purok/attendance" element={<PurokAttendance />} /> */}
-            {/* <Route path="/admin/purok/payments" element={<PurokPayments />} /> */}
-            {/* <Route path="/admin/purok/clearances" element={<PurokClearances />} /> */}
+            </Route>
+            </Route>
             <Route path="*" element={<Home />} />
           </Routes>
         </Suspense>

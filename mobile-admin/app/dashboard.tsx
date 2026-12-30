@@ -60,6 +60,7 @@ type MenuItem = {
 };
 
 const MENU_ITEMS: MenuItem[] = [
+  { key:'revenue', label:'Cash report', summary:'Office receipts and totals.',icon:'cash-outline',tone:'gold',route:'/revenue' },
   {
     key: 'announcements', label: 'Announcements',
     summary: 'Publish news, advisories, and service reminders.',
@@ -115,7 +116,7 @@ export default function DashboardScreen() {
   const [online, setOnline] = useState(true);
   const onlineRef = useRef(true);
 
-  const isSuperAdmin = adminRole === 'super_admin';
+  const roles = adminRole?.split(',') ?? [];
 
   const load = useCallback(async () => {
     if (!supabase) return;
@@ -153,10 +154,10 @@ export default function DashboardScreen() {
       supabase!
         .from('admin_users')
         .select('role')
-        .or(`user_id.eq.${session.user.id},email.eq.${session.user.email}`)
-        .maybeSingle()
+        .eq('user_id',session.user.id)
         .then(({ data }) => {
-          if (data) setAdminRole(data.role);
+          if (data?.length) setAdminRole(data.map(a => a.role).join(','));
+          else router.replace('/login');
           setLoading(false);
         });
     });
@@ -200,7 +201,7 @@ export default function DashboardScreen() {
     setRefreshing(false);
   }
 
-  const visibleItems = MENU_ITEMS.filter((i) => !i.adminOnly || isSuperAdmin);
+  const visibleItems = MENU_ITEMS.filter(i => roles.includes(i.key === 'revenue' ? 'treasurer' : i.key === 'requests' ? 'secretary' : 'content_manager'));
 
   if (loading) {
     return (
@@ -253,8 +254,8 @@ export default function DashboardScreen() {
           <MetricCard value={counts.households} label="Households" tone="gold" icon="home-outline" />
           <MetricCard value={counts.announcements} label="Announcements" tone="info" icon="megaphone-outline" />
           <MetricCard value={counts.achievements} label="Achievements" tone="success" icon="trophy-outline" />
-          {isSuperAdmin ? <MetricCard value={counts.requests} label="Requests" tone="info" icon="document-text-outline" /> : null}
-          {isSuperAdmin ? <MetricCard value={counts.messages} label="Messages" tone="success" icon="chatbubbles-outline" /> : null}
+          {roles.includes('secretary') ? <MetricCard value={counts.requests} label="Requests" tone="info" icon="document-text-outline" /> : null}
+          {roles.includes('content_manager') ? <MetricCard value={counts.messages} label="Messages" tone="success" icon="chatbubbles-outline" /> : null}
         </View>
       </AnimatedEntry>
 

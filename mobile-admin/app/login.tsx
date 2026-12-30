@@ -87,7 +87,7 @@ export default function LoginScreen() {
                   name="identifier"
                   render={({ field: { onChange, onBlur, value } }) => (
                     <AuthInput
-                      label="Email or Mobile Number"
+                      label="Email"
                       icon="person-outline"
                       placeholder="Enter your email"
                       keyboardType={value.includes('+') ? 'phone-pad' : 'email-address'}

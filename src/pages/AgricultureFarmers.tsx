@@ -2,7 +2,16 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import AdminPageShell from '../components/AdminPageShell';
 import ConfirmDialog from '../components/ConfirmDialog';
 import LoadingSpinner from '../components/LoadingSpinner';
-import { agricultureImagesBucket, supabase } from '../lib/supabaseClient';
+import { validIdBucket, supabase } from '../lib/supabaseClient';
+
+function PrivateId({ path }: { path: string }) {
+  async function view() {
+    const result = await supabase?.storage.from(validIdBucket).createSignedUrl(path, 60);
+    if (result?.data) window.open(result.data.signedUrl, '_blank', 'noopener');
+    else window.alert('Unable to open this ID.');
+  }
+  return <button type="button" onClick={view} className="mt-1 text-xs font-bold text-sky-700 underline">View valid ID</button>;
+}
 import { useRealtime } from '../lib/useRealtime';
 import type { Farmer } from '../types';
 
@@ -58,7 +67,7 @@ function FarmerCard({
             <p className="mt-3 text-sm leading-6 text-slate-600">{farmer.contact_number}</p>
           ) : null}
           {farmer.valid_id_url ? (
-            <a href={farmer.valid_id_url} target="_blank" rel="noopener noreferrer" className="mt-1 inline-block text-xs font-bold text-sky-700 underline">View valid ID</a>
+            <PrivateId path={farmer.valid_id_url} />
           ) : null}
         </div>
 
@@ -160,9 +169,7 @@ function FarmerFormModal({
               </label>
               {editing?.valid_id_url && !validIdFile ? (
                 <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white p-2">
-                  <div className="h-10 w-10 overflow-hidden rounded-md bg-slate-100">
-                    <img src={editing.valid_id_url} alt="" className="h-full w-full object-cover" />
-                  </div>
+                  <PrivateId path={editing.valid_id_url} />
                   <p className="text-xs text-slate-500">Current</p>
                 </div>
               ) : null}
@@ -213,12 +220,10 @@ export default function AgricultureFarmers() {
     let valid_id_url = editing?.valid_id_url ?? null;
 
     if (validIdFile) {
-      const safeName = validIdFile.name.replace(/[^a-zA-Z0-9._-]/g, '-');
-      const filePath = `${Date.now()}-${safeName}`;
-      const { error: uploadError } = await supabase.storage.from(agricultureImagesBucket).upload(filePath, validIdFile, { contentType: validIdFile.type, upsert: false });
+      const filePath = crypto.randomUUID();
+      const { error: uploadError } = await supabase.storage.from(validIdBucket).upload(filePath, validIdFile, { contentType: validIdFile.type, upsert: false });
       if (uploadError) { setError(`File upload failed: ${uploadError.message}`); return; }
-      const { data: pub } = supabase.storage.from(agricultureImagesBucket).getPublicUrl(filePath);
-      valid_id_url = pub.publicUrl;
+      valid_id_url = filePath;
     }
 
     const payload = {

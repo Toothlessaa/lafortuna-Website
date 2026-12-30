@@ -131,9 +131,7 @@ export default function RootLayout() {
           const row = payload.new as { id?: string; full_name?: string; document_type?: string } | undefined;
           void showLocalNotification(
             'New document request',
-            row?.full_name && row?.document_type
-              ? `${row.full_name} requested ${row.document_type}`
-              : 'A resident submitted a new document request.',
+            'A resident submitted a new document request.',
             row?.id ? { screen: 'requests', requestId: row.id } : undefined,
           );
         },

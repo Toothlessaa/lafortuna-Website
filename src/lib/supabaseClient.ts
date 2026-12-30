@@ -6,21 +6,62 @@ const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undef
 
 export const isSupabaseConfigured = Boolean(supabaseUrl && supabaseAnonKey);
 
+const authKey = `sb-${supabaseUrl ? new URL(supabaseUrl).hostname.split('.')[0] : 'local'}-auth-token`;
+let storage = sessionStorage.getItem(authKey) ? sessionStorage : localStorage;
+
+// Supabase uses the same adapter for initial sign-in and later token refreshes.
+const staffStorage = {
+  getItem(key: string) {
+    return storage.getItem(key);
+  },
+  setItem(key: string, value: string) {
+    storage.setItem(key, value);
+    if (key === authKey) {
+      const other = storage === sessionStorage ? localStorage : sessionStorage;
+      other.removeItem(key);
+    }
+  },
+  removeItem(key: string) {
+    storage.removeItem(key);
+  },
+};
+
+export function setRememberMe(enabled: boolean) {
+  storage = enabled ? localStorage : sessionStorage;
+}
+
+export function lastActivity(userId: string) {
+  const timestamp = Number(storage.getItem(`${authKey}:activity:${userId}`));
+  return Number.isFinite(timestamp) && timestamp <= Date.now() ? timestamp : 0;
+}
+
+export function recordActivity(userId: string) {
+  storage.setItem(`${authKey}:activity:${userId}`, String(Date.now()));
+}
+
+export async function signOutStaff() {
+  try {
+    await supabase?.auth.signOut({ scope: 'local' });
+  } finally {
+    // Also close the local session when the remote sign-out cannot be reached.
+    staffStorage.removeItem(authKey);
+  }
+}
+
 export const supabase = isSupabaseConfigured
-  ? createClient(supabaseUrl as string, supabaseAnonKey as string)
+  ? createClient(supabaseUrl as string, supabaseAnonKey as string, {
+      auth: { storageKey: authKey, storage: staffStorage },
+    })
   : null;
 
 export const validIdBucket = 'valid-ids';
 export const announcementImagesBucket = 'announcement-images';
-export const proofOfPaymentBucket = 'proof-of-payments';
 export const officialPhotosBucket = 'official-photos';
 export const achievementPhotosBucket = 'achievement-photos';
 export const projectImagesBucket = 'project-images';
 export const agricultureImagesBucket = 'agriculture-images';
 export const pestReportPhotosBucket = 'pest-report-photos';
 export const agricultureDocumentsBucket = 'agriculture-documents';
-export const penaltyPaymentsBucket = 'penalty-payments';
-export const orImagesBucket = 'or-images';
 
 export async function fetchDocumentFees(): Promise<DocumentFee[]> {
   if (!supabase) return [];

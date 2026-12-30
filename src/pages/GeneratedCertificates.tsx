@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import AdminPageShell from '../components/AdminPageShell';
 import ConfirmDialog from '../components/ConfirmDialog';
+import AdminPageShell from '../components/AdminPageShell';
 import LoadingSpinner from '../components/LoadingSpinner';
 import StatusBadge from '../components/StatusBadge';
 import { useRealtime } from '../lib/useRealtime';
@@ -21,9 +21,6 @@ export default function GeneratedCertificates() {
   const [confirmRevoke, setConfirmRevoke] = useState<GeneratedCertificate | null>(null);
   const [revokeReason, setRevokeReason] = useState('');
   const [revoking, setRevoking] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [comfirmDelete, setConfirmDelete] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [statsLoading, setStatsLoading] = useState(true);
   const [typeStats, setTypeStats] = useState<{ id: string; name: string; count: number; revenue: number }[]>([]);
   const [totalIssued, setTotalIssued] = useState(0);
@@ -43,12 +40,13 @@ export default function GeneratedCertificates() {
     if (certsRes.error) setError(certsRes.error.message);
     if (typesRes.error) setError(typesRes.error.message);
     setCerts((certsRes.data as GeneratedCertificate[]) || []);
-    setCertTypes((typesRes.data as CertificateType[]) || []);
+    const types = (typesRes.data as CertificateType[]) || [];
+    setCertTypes(types);
     setLoading(false);
-    void loadStats();
+    void loadStats(types);
   }
 
-  async function loadStats() {
+  async function loadStats(types: CertificateType[]) {
     if (!supabase) return;
     setStatsLoading(true);
     try {
@@ -86,7 +84,7 @@ export default function GeneratedCertificates() {
         }
       }
 
-      const typeList = certTypes
+      const typeList = types
         .filter((ct) => typeMap.has(ct.id))
         .map((ct) => {
           const s = typeMap.get(ct.id)!;
@@ -133,47 +131,10 @@ export default function GeneratedCertificates() {
 
     if (revokeErr) { setError(revokeErr.message); setRevoking(false); return; }
 
-    await supabase.from('certificate_audit_logs').insert({
-      action: 'certificate_revoked',
-      entity_type: 'certificate',
-      entity_id: confirmRevoke.id,
-      new_values: { reason: revokeReason },
-    });
 
     setRevokeReason('');
     setConfirmRevoke(null);
     setRevoking(false);
-    await loadData();
-  }
-
-  function toggleSelect(id: string) {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id); else next.add(id);
-      return next;
-    });
-  }
-
-  function toggleSelectAll() {
-    if (selectedIds.size === filtered.length) {
-      setSelectedIds(new Set());
-    } else {
-      setSelectedIds(new Set(filtered.map((c) => c.id)));
-    }
-  }
-
-  async function handleBulkDelete() {
-    if (!supabase || selectedIds.size === 0) return;
-    setDeleting(true);
-    const ids = Array.from(selectedIds);
-    const { error: delErr } = await supabase
-      .from('generated_certificates')
-      .delete()
-      .in('id', ids);
-    if (delErr) { setError(delErr.message); setDeleting(false); return; }
-    setSelectedIds(new Set());
-    setConfirmDelete(false);
-    setDeleting(false);
     await loadData();
   }
 
@@ -267,36 +228,9 @@ export default function GeneratedCertificates() {
         </div>
       ) : (
         <div className="overflow-x-auto rounded-xl border border-slate-200">
-          {selectedIds.size > 0 && (
-            <div className="flex items-center gap-3 border-b border-slate-200 bg-emerald-50 px-4 py-3">
-              <span className="text-sm font-bold text-emerald-800">{selectedIds.size} selected</span>
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(true)}
-                className="rounded-lg bg-red-700 px-3 py-1.5 text-xs font-bold text-white hover:bg-red-800"
-              >
-                Delete Selected
-              </button>
-              <button
-                type="button"
-                onClick={() => setSelectedIds(new Set())}
-                className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-bold text-slate-600 hover:bg-slate-100"
-              >
-                Clear Selection
-              </button>
-            </div>
-          )}
           <table className="w-full text-left text-sm">
             <thead className="border-b border-slate-200 bg-slate-50">
               <tr>
-                <th className="w-10 px-4 py-3">
-                  <input
-                    type="checkbox"
-                    checked={filtered.length > 0 && selectedIds.size === filtered.length}
-                    onChange={toggleSelectAll}
-                    className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                  />
-                </th>
                 <th className="px-4 py-3 text-xs font-black uppercase tracking-wider text-slate-500">Certificate No.</th>
                 <th className="px-4 py-3 text-xs font-black uppercase tracking-wider text-slate-500">Requestor</th>
                 <th className="px-4 py-3 text-xs font-black uppercase tracking-wider text-slate-500">Type</th>
@@ -308,15 +242,7 @@ export default function GeneratedCertificates() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filtered.map((cert) => (
-                <tr key={cert.id} className={`hover:bg-slate-50 ${selectedIds.has(cert.id) ? 'bg-emerald-50/50' : ''}`}>
-                  <td className="px-4 py-3">
-                    <input
-                      type="checkbox"
-                      checked={selectedIds.has(cert.id)}
-                      onChange={() => toggleSelect(cert.id)}
-                      className="h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                    />
-                  </td>
+                <tr key={cert.id} className="hover:bg-slate-50">
                   <td className="px-4 py-3 font-mono text-xs font-bold text-slate-900">{cert.certificate_number}</td>
                   <td className="px-4 py-3 font-bold text-slate-900">{cert.requestor_name}</td>
                   <td className="px-4 py-3 text-xs text-slate-600">{cert.certificate_types?.name || 'Unknown'}</td>
@@ -377,14 +303,6 @@ export default function GeneratedCertificates() {
         </div>
       )}
 
-      <ConfirmDialog
-        open={comfirmDelete}
-        title="Delete Certificates"
-        message={`Are you sure you want to delete ${selectedIds.size} certificate(s)? This action cannot be undone.`}
-        confirmLabel={deleting ? 'Deleting...' : 'Delete'}
-        onCancel={() => { setConfirmDelete(false); }}
-        onConfirm={handleBulkDelete}
-      />
     </AdminPageShell>
   );
 }

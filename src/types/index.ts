@@ -1,8 +1,6 @@
 export type RequestStatus = 'Pending' | 'Processing' | 'Ready for Pickup' | 'Released' | 'Rejected';
 
-export type PaymentStatus = 'not_applicable' | 'pending_verification' | 'paid' | 'rejected';
-
-export type PaymentMethod = 'landbank';
+export type PaymentStatus = 'not_applicable' | 'paid';
 
 export type DocumentType = string;
 
@@ -22,21 +20,13 @@ export type DocumentRequest = {
   address: string;
   purok: string | null;
   contact_number: string;
-  email: string | null;
+  request_source: 'walk_in' | 'online';
+  type_id: string;
   document_type: DocumentType;
   purpose: string;
-  message: string | null;
-  valid_id_url: string | null;
   status: RequestStatus;
   created_at: string;
-  payment_status: PaymentStatus;
-  payment_method: PaymentMethod | null;
-  proof_of_payment_url: string | null;
-  fee_amount: number | null;
-  payment_notes: string | null;
-  payment_verified_at: string | null;
-  or_image_url: string | null;
-  or_issued: boolean;
+  fee_amount: number;
 };
 
 export type DocumentFee = {
@@ -186,7 +176,8 @@ export type PlantingSeason = {
 
 export type PestReport = {
   id: string;
-  farm_id: string;
+  farm_id: string | null;
+  farm_location: string | null;
   reporter_name: string;
   contact_number: string | null;
   crop_affected: string;
@@ -317,56 +308,6 @@ export type AgriculturalProduct = {
 export type Purok = {
   id: number;
   name: string;
-};
-
-export type PurokMember = {
-  id: string;
-  first_name: string | null;
-  last_name: string | null;
-  middle_name: string | null;
-  full_name: string;
-  purok_id: number | null;
-  puroks?: Purok | null;
-  contact_number: string | null;
-  is_active: boolean;
-  created_at: string;
-  updated_at: string;
-};
-
-export type PurokActivity = {
-  id: string;
-  title: string;
-  activity_type: 'meeting' | 'pahina';
-  purok_id: number | null;
-  puroks?: Purok | null;
-  activity_date: string;
-  time_start: string;
-  time_end: string;
-  penalty_amount: number;
-  created_at: string;
-};
-
-export type PurokAttendance = {
-  id: string;
-  member_id: string;
-  activity_id: string;
-  attended: boolean;
-  penalty_paid: boolean;
-  proof_of_payment_url: string | null;
-  payment_verified_at: string | null;
-  paid_at: string | null;
-  created_at: string;
-};
-
-export type PurokClearance = {
-  id: string;
-  member_id: string;
-  clearance_number: string;
-  issued_date: string;
-  valid_until: string;
-  status: 'active' | 'expired' | 'revoked';
-  issued_by: string | null;
-  created_at: string;
 };
 
 export type AgriculturalPost = {

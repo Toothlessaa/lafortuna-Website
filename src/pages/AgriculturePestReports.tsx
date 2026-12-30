@@ -130,7 +130,7 @@ export default function AgriculturePestReports() {
                       <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
                         <span>Pest: {item.pest_name}</span>
                         <span>Crop: {item.crop_affected}</span>
-                        {farm ? <span>Farm: {farm.name || farm.location}</span> : null}
+                        <span>Farm: {farm?.name || farm?.location || item.farm_location}</span>
                       </div>
                     </div>
                     <svg aria-hidden="true" className={`mt-1 h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${isExpanded ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path d="M19 9l-7 7-7-7" /></svg>

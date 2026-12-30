@@ -2,7 +2,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import { motion } from 'framer-motion';
 import AgricultureBot from '../components/AgricultureBot';
 import LoadingSpinner from '../components/LoadingSpinner';
-import { pestReportPhotosBucket, supabase } from '../lib/supabaseClient';
+import { supabase } from '../lib/supabaseClient';
 import type { AgDocument, AgriculturalAlert, AgriculturalPost, AgriculturalProduct, DiseaseEntry, DistributionProgram, SuccessStory } from '../types';
 
 const severityOptions = ['Mild', 'Moderate', 'Severe', 'Critical'] as const;
@@ -56,23 +56,20 @@ export default function Agriculture() {
   const [reportLoading, setReportLoading] = useState(false);
   const [reportError, setReportError] = useState('');
   const [reportSuccess, setReportSuccess] = useState(false);
-  const [photoFile, setPhotoFile] = useState<File | null>(null);
-  const [photoFileName, setPhotoFileName] = useState('');
   const [downloading, setDownloading] = useState<string | null>(null);
 
   useEffect(() => {
     if (!supabase) { setLoading(false); return; }
     async function loadAll() {
-      const [postsRes, storiesRes, progsRes, alertsRes, prodsRes, diseasesRes, docsRes, farmersRes, pestReportsRes] = await Promise.all([
+      const [postsRes, storiesRes, progsRes, alertsRes, prodsRes, diseasesRes, docsRes, stats] = await Promise.all([
         supabase!.from('agricultural_posts').select('*').order('created_at', { ascending: false }).limit(6),
         supabase!.from('success_stories').select('*').eq('is_featured', true).order('created_at', { ascending: false }).limit(3),
         supabase!.from('distribution_programs').select('*').in('status', ['Upcoming', 'Ongoing']).order('start_date').limit(5),
-        supabase!.from('agricultural_alerts').select('*').gt('expires_at', new Date().toISOString()).or(`expires_at.is.null`).order('created_at', { ascending: false }).limit(5),
+        supabase!.from('agricultural_alerts').select('*').or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`).order('created_at', { ascending: false }).limit(5),
         supabase!.from('agricultural_products').select('*').eq('is_featured', true).limit(6),
         supabase!.from('disease_knowledge_base').select('*').order('name', { ascending: true }).limit(6),
         supabase!.from('agricultural_documents').select('*').order('created_at', { ascending: false }).limit(5),
-        supabase!.from('farmers').select('*', { count: 'exact', head: true }),
-        supabase!.from('pest_reports').select('*', { count: 'exact', head: true }),
+        supabase!.rpc('agriculture_counts'),
       ]);
       if (postsRes.data) setPosts(postsRes.data as AgriculturalPost[]);
       if (storiesRes.data) setStories(storiesRes.data as SuccessStory[]);
@@ -81,8 +78,8 @@ export default function Agriculture() {
       if (prodsRes.data) setProducts(prodsRes.data as AgriculturalProduct[]);
       if (diseasesRes.data) setDiseases(diseasesRes.data as DiseaseEntry[]);
       if (docsRes.data) setDocuments(docsRes.data as AgDocument[]);
-      setFarmersCount(farmersRes.count ?? 0);
-      setPestReportsCount(pestReportsRes.count ?? 0);
+      setFarmersCount(stats.data?.farmers ?? 0);
+      setPestReportsCount(stats.data?.reports ?? 0);
       setLoading(false);
     }
     void loadAll();
@@ -98,7 +95,7 @@ export default function Agriculture() {
     if (doc.file_url === '#') return;
     setDownloading(doc.id);
     if (supabase) {
-      await supabase.from('agricultural_documents').update({ download_count: (doc.download_count ?? 0) + 1 }).eq('id', doc.id);
+      await supabase.rpc('record_download', { p_document: doc.id });
     }
     setDocuments((prev) => prev.map((d) => (d.id === doc.id ? { ...d, download_count: (d.download_count ?? 0) + 1 } : d)));
     window.open(doc.file_url, '_blank', 'noopener');
@@ -114,16 +111,6 @@ export default function Agriculture() {
 
     const form = event.currentTarget;
     const fd = new FormData(form);
-    let photo_url: string | null = null;
-
-    if (photoFile) {
-      const safeName = photoFile.name.replace(/[^a-zA-Z0-9._-]/g, '-');
-      const filePath = `${Date.now()}-${safeName}`;
-      const { error: uploadError } = await supabase.storage.from(pestReportPhotosBucket).upload(filePath, photoFile, { upsert: false });
-      if (uploadError) { setReportError(`Photo upload failed: ${uploadError.message}`); setReportLoading(false); return; }
-      const { data: publicUrl } = supabase.storage.from(pestReportPhotosBucket).getPublicUrl(filePath);
-      photo_url = publicUrl.publicUrl;
-    }
 
     const payload = {
       reporter_name: String(fd.get('reporter_name')),
@@ -134,8 +121,6 @@ export default function Agriculture() {
       severity: String(fd.get('severity')),
       area_affected_hectares: fd.get('area_affected_hectares') ? Number(fd.get('area_affected_hectares')) : null,
       description: String(fd.get('description')),
-      photo_url,
-      status: 'Reported',
     };
 
     const { error: insertError } = await supabase.from('pest_reports').insert(payload);
@@ -143,8 +128,6 @@ export default function Agriculture() {
 
     setReportSuccess(true);
     setReportLoading(false);
-    setPhotoFile(null);
-    setPhotoFileName('');
     form.reset();
   }
 
@@ -590,13 +573,6 @@ export default function Agriculture() {
               <div className="grid gap-1">
                 <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Area Affected (hectares)</label>
                 <input name="area_affected_hectares" type="number" step="0.01" min="0" placeholder="Optional" className="input" />
-              </div>
-              <div className="grid gap-1">
-                <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500">Photo</label>
-                <label className="flex min-h-12 cursor-pointer items-center justify-center rounded-lg border border-dashed border-slate-300 bg-slate-50 px-4 text-sm font-black text-emerald-800 hover:bg-emerald-50">
-                  {photoFileName || 'Choose optional photo'}
-                  <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => { const f = e.target.files?.[0] ?? null; setPhotoFile(f); setPhotoFileName(f?.name ?? ''); }} className="sr-only" />
-                </label>
               </div>
             </div>
             <div className="grid gap-1">

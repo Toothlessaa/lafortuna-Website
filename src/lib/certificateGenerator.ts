@@ -66,7 +66,7 @@ export async function uploadGeneratedFile(
   const filePath = path.replace(/[^a-zA-Z0-9_\-\/\.]/g, '_');
   const { data, error } = await supabase.storage
     .from(bucket)
-    .upload(filePath, blob, { upsert: true, contentType: blob.type });
+    .upload(filePath, blob, { upsert: false, contentType: blob.type });
 
   if (error) throw new Error(`Failed to upload file: ${error.message}`);
   return data.path;
@@ -75,11 +75,14 @@ export async function uploadGeneratedFile(
 export async function getGeneratedFileUrl(bucket: string, filePath: string): Promise<string> {
   if (!supabase) throw new Error('Supabase is not configured.');
 
-  if (filePath.startsWith('http')) return filePath;
+  if (bucket !== 'certificates-generated' || !/^[\w./-]+\.(pdf|docx)$/i.test(filePath) ||
+      filePath.split('/').some(part => !part || part === '.' || part === '..')) {
+    throw new Error('Invalid certificate file path.');
+  }
 
   const { data, error } = await supabase.storage
     .from(bucket)
-    .createSignedUrl(filePath, 3600);
+    .createSignedUrl(filePath, 60);
 
   if (error || !data) throw new Error(`Failed to get file URL: ${error?.message || 'unknown error'}`);
   return data.signedUrl;

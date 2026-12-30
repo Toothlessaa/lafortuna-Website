@@ -11,22 +11,26 @@ export default function AdminReleased() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
+  const [page, setPage] = useState(0);
+  const [total, setTotal] = useState(0);
 
   useEffect(() => {
     void loadReleased();
-  }, []);
+  }, [page]);
 
-  useRealtime('document_requests', useCallback(() => { void loadReleased(); }, []));
+  useRealtime('document_requests', useCallback(() => { void loadReleased(); }, [page]));
 
   async function loadReleased() {
     if (!supabase) return;
     setLoading(true);
-    const { data, error: fetchError } = await supabase
+    const { data, count, error: fetchError } = await supabase
       .from('document_requests')
-      .select('*')
+      .select('*', {count:'exact'})
       .eq('status', 'Released')
       .order('created_at', { ascending: false })
-      .limit(200);
+      .order('id')
+      .range(page*50,page*50+49);
+    setTotal(count ?? 0);
     if (fetchError) setError(fetchError.message);
     setReleased((data ?? []) as DocumentRequest[]);
     setLoading(false);
@@ -51,12 +55,12 @@ export default function AdminReleased() {
           <div>
             <h2 className="text-xl font-black">Released Records</h2>
             <p className="mt-1 text-sm text-slate-600">
-              {released.length} released document{released.length === 1 ? '' : 's'} total
+              {total} released document{total === 1 ? '' : 's'} total · Page {page+1}
               {filtered.length < released.length ? ` · ${filtered.length} match${filtered.length === 1 ? '' : 'es'} your search` : ''}
             </p>
           </div>
           <label className="grid gap-1 text-xs font-black uppercase tracking-[0.16em] text-slate-500">
-            <span>Search by name, document, or purpose</span>
+            <span>Filter this page by name, document, or purpose</span>
             <input
               type="search"
               value={search}
@@ -87,7 +91,7 @@ export default function AdminReleased() {
                 <th className="p-3">Purpose</th>
                 <th className="p-3">Payment</th>
                 <th className="p-3">Status</th>
-                <th className="p-3">Released</th>
+                <th className="p-3">Requested</th>
                 <th className="p-3">ID</th>
               </tr>
             </thead>
@@ -107,7 +111,7 @@ export default function AdminReleased() {
                       <span className="text-xs text-slate-500">Free</span>
                     )}
                     <br />
-                    <StatusBadge kind="payment" status={item.payment_status} />
+                    {item.fee_amount > 0 && <StatusBadge kind="payment" status="paid" />}
                   </td>
                   <td className="p-3">
                     <StatusBadge status={item.status} />
@@ -123,6 +127,10 @@ export default function AdminReleased() {
             </tbody>
           </table>
         )}
+        <div className="mt-4 flex gap-3">
+          <button className="btn-secondary" disabled={!page} onClick={()=>setPage(page-1)}>Previous</button>
+          <button className="btn-secondary" disabled={(page+1)*50>=total} onClick={()=>setPage(page+1)}>Next</button>
+        </div>
       </section>
     </AdminPageShell>
   );

@@ -1,111 +1,151 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import AdminPageShell from '../components/AdminPageShell';
-import LoadingSpinner from '../components/LoadingSpinner';
 import { supabase } from '../lib/supabaseClient';
-import type { CertificateSequence } from '../types';
 
-export default function CertificateSettings() {
-  const [sequences, setSequences] = useState<CertificateSequence[]>([]);
+const labels = {
+  secretary: 'Secretary', treasurer: 'Treasurer', content_manager: 'Content Manager',
+  medicines_admin: 'Health Officer', agriculture_admin: 'Agriculture Officer', super_admin: 'Super Admin',
+};
+type Role = keyof typeof labels;
+type Assignment = { id: string; role: Role };
+type Account = { id: string; email: string; self: boolean; roles: Assignment[] };
+const roles = Object.keys(labels) as Role[];
+
+async function staffRequest<T>(body: Record<string, unknown>): Promise<T> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.functions.invoke('staff-accounts', { body });
+  if (error) {
+    const details = error instanceof FunctionsHttpError ? await error.context.json().catch(() => null) : null;
+    throw new Error(details?.error || 'Could not reach staff management. Refresh and try again.');
+  }
+  return data;
+}
+
+function StaffAccounts() {
+  const [accounts, setAccounts] = useState<Account[]>([]);
+  const [next, setNext] = useState(false);
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [revision, setRevision] = useState(0);
+  const refresh = () => setRevision(n => n + 1);
 
-  useEffect(() => { loadSequences(); }, []);
-
-  async function loadSequences() {
-    if (!supabase) return;
+  useEffect(() => {
+    let current = true;
     setLoading(true);
-    const { data, error: fetchErr } = await supabase
-      .from('certificate_sequences')
-      .select('*')
-      .order('year', { ascending: false })
-      .order('certificate_type_code', { ascending: true });
+    setLoadError('');
+    staffRequest<{users: Account[]; next: boolean}>({action: 'list', page})
+      .then(result => {
+        if (!current) return;
+        setAccounts(result.users);
+        setNext(result.next);
+      })
+      .catch(err => { if (current) setLoadError(err.message); })
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [page, revision]);
 
-    if (fetchErr) setError(fetchErr.message);
-    setSequences((data as CertificateSequence[]) || []);
-    setLoading(false);
+  async function create(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const email = String(fields.get('email')).trim();
+    const selected = fields.getAll('roles').map(String);
+    setNotice('');
+    setError('');
+    if (!selected.length) return setError('Choose at least one role.');
+    if (fields.get('password') !== fields.get('confirm')) return setError('Passwords do not match.');
+    if (selected.includes('super_admin') && !confirm(`Allow ${email} to create accounts and manage other staff?`)) return;
+    setBusy(true);
+    try {
+      await staffRequest({action: 'create', email, password: fields.get('password'), roles: selected});
+      form.reset();
+      setNotice(`Account created for ${email}. They can sign in now.`);
+      setPage(1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Could not create the account.');
+    } finally {
+      setBusy(false);
+      refresh();
+    }
   }
 
-  const formatCode = (code: string) => {
-    switch (code) {
-      case 'BUSINESS_CLEARANCE': return 'Business Clearance';
-      case 'INDIGENCY': return 'Certificate of Indigency';
-      case 'BARANGAY_CLEARANCE': return 'Barangay Clearance';
-      default: return code;
-    }
-  };
+  async function changeRole(account: Account, role: Role, assignment?: Assignment) {
+    if (!supabase || account.self || busy) return;
+    const question = assignment ? `Remove ${labels[role]} from ${account.email}?` : `Grant ${labels[role]} to ${account.email}?`;
+    if (!confirm(question)) return;
+    setBusy(true);
+    setNotice('');
+    setError('');
+    const table = supabase.from('admin_users');
+    const result = assignment
+      ? await table.delete().eq('id', assignment.id).select('id').single()
+      : await table.insert({ user_id: account.id, role });
+    if (result.error) setError('Could not update access. Check your permissions and refresh the list.');
+    else setNotice(`Access updated for ${account.email}.`);
+    setBusy(false);
+    refresh();
+  }
 
-  return (
-    <AdminPageShell title="Certificate Settings">
-      {error && <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-800">{error}</div>}
-      {notice && <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm font-bold text-emerald-800">{notice}</div>}
-
-      <div className="card mb-6">
-        <h2 className="font-serif text-xl font-bold text-slate-950 mb-2">Certificate Numbering</h2>
-        <p className="text-sm text-slate-600 mb-4">
-          Certificate numbers are generated server-side with annual reset.
-          Format: <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-mono">LAF-XXX-YYYY-NNNNNN</code>
-        </p>
-
-        <div className="rounded-lg border border-emerald-100 bg-emerald-50 p-4 text-sm">
-          <p className="font-bold text-emerald-800">Numbering resets annually (January 1st).</p>
-          <p className="mt-1 text-xs text-emerald-700">Each certificate type starts from 000001 at the beginning of each year.</p>
-        </div>
-      </div>
-
-      <div className="card">
-        <h2 className="font-serif text-xl font-bold text-slate-950 mb-4">Current Sequence Status</h2>
-        {loading ? (
-          <LoadingSpinner />
-        ) : sequences.length === 0 ? (
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-6 text-center">
-            <p className="text-sm text-slate-500">No certificates have been generated yet. Sequences will appear here after the first certificate is issued.</p>
+  return <div className="grid gap-6">
+    <form className="card grid gap-5" onSubmit={create}>
+      <h2 className="font-serif text-xl font-bold text-slate-950">Create staff account</h2>
+      <fieldset disabled={busy || loading || !!loadError} className="grid gap-4 sm:grid-cols-2">
+        <label className="grid gap-2 text-sm font-bold text-slate-800 sm:col-span-2">Staff email
+          <input className="input" type="email" name="email" autoComplete="off" required />
+        </label>
+        <label className="grid gap-2 text-sm font-bold text-slate-800">Password
+          <input className="input" type="password" name="password" autoComplete="new-password" required minLength={12} maxLength={72} placeholder="At least 12 characters" />
+        </label>
+        <label className="grid gap-2 text-sm font-bold text-slate-800">Confirm password
+          <input className="input" type="password" name="confirm" autoComplete="new-password" required />
+        </label>
+        <fieldset className="grid gap-3 sm:col-span-2 sm:grid-cols-2 lg:grid-cols-3">
+          <legend className="mb-3 font-bold">Roles · choose one or more</legend>
+          {roles.map(role => <label key={role} className="flex cursor-pointer items-center gap-3 rounded-lg border p-3 has-[:checked]:border-emerald-600 has-[:checked]:bg-emerald-50">
+            <input className="h-4 w-4 accent-emerald-700" type="checkbox" name="roles" value={role} />{labels[role]}
+          </label>)}
+        </fieldset>
+        <p className="text-sm text-slate-600 sm:col-span-2">Check the email carefully. The account will be active immediately. Share the password privately with the staff member.</p>
+        <button className="btn-primary justify-self-start disabled:opacity-50">Create staff account</button>
+      </fieldset>
+    </form>
+    {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-800">{error}</p>}
+    {notice && <p role="status" className="rounded-lg bg-emerald-50 p-3 text-emerald-800">{notice}</p>}
+    <section className="card grid gap-4">
+      <div className="flex items-center justify-between"><h2 className="font-serif text-xl font-bold text-slate-950">Accounts and roles</h2><button onClick={refresh} disabled={busy || loading} className="btn-secondary">Refresh</button></div>
+      {loading ? <p>Loading accounts…</p> : loadError ? <p role="alert" className="text-red-700">{loadError}</p> : <>
+        {accounts.map(account => <article key={account.id} className="grid gap-3 border-t pt-4">
+          <h3 className="break-all font-bold">{account.email || account.id}{account.self && ' (you)'}</h3>
+          <div className="flex flex-wrap items-center gap-2">
+            {!account.roles.length && <span className="text-sm text-slate-500">No staff access</span>}
+            {account.roles.map(a => <span className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-bold text-emerald-900" key={a.id}>
+              {labels[a.role]}
+              {!account.self && <button className="ml-3 text-red-700" aria-label={`Remove ${labels[a.role]} from ${account.email}`} disabled={busy} onClick={() => changeRole(account, a.role, a)}>×</button>}
+            </span>)}
+            {!account.self && account.roles.length < roles.length && <select className="input max-w-48" aria-label={`Add role to ${account.email}`} disabled={busy} value="" onChange={e => void changeRole(account, e.target.value as Role)}>
+              <option value="" disabled>Add role…</option>
+              {roles.filter(role => !account.roles.some(a => a.role === role)).map(role => <option key={role} value={role}>{labels[role]}</option>)}
+            </select>}
           </div>
-        ) : (
-          <div className="overflow-x-auto rounded-lg border border-slate-200">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 bg-slate-50">
-                <tr>
-                  <th className="px-4 py-3 text-xs font-black uppercase tracking-wider text-slate-500">Certificate Type</th>
-                  <th className="px-4 py-3 text-xs font-black uppercase tracking-wider text-slate-500">Year</th>
-                  <th className="px-4 py-3 text-xs font-black uppercase tracking-wider text-slate-500">Last Number</th>
-                  <th className="px-4 py-3 text-xs font-black uppercase tracking-wider text-slate-500">Next Number</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {sequences.map((seq) => {
-                  const prefix = seq.certificate_type_code === 'BUSINESS_CLEARANCE' ? 'LAF-BUS'
-                    : seq.certificate_type_code === 'INDIGENCY' ? 'LAF-IND'
-                    : seq.certificate_type_code === 'BARANGAY_CLEARANCE' ? 'LAF-BRG'
-                    : 'LAF-CRT';
-                  return (
-                    <tr key={seq.id}>
-                      <td className="px-4 py-3 font-bold text-slate-900">{formatCode(seq.certificate_type_code)}</td>
-                      <td className="px-4 py-3 text-slate-600">{seq.year}</td>
-                      <td className="px-4 py-3 font-mono text-xs text-slate-900">{prefix}-{seq.year}-{String(seq.last_sequence).padStart(6, '0')}</td>
-                      <td className="px-4 py-3 font-mono text-xs text-slate-500">{prefix}-{seq.year}-{String(seq.last_sequence + 1).padStart(6, '0')}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+        </article>)}
+        {(page > 1 || next) && <div className="flex gap-4"><button disabled={busy || page === 1} onClick={() => setPage(page-1)}>Previous</button>Page {page}<button disabled={busy || !next} onClick={() => setPage(page+1)}>Next</button></div>}
+      </>}
+    </section>
+    <section className="card"><h2 className="mb-2 font-serif text-xl font-bold text-slate-950">Certificate Numbering</h2>
+      <p className="mb-4 text-sm text-slate-600">Certificate numbers are generated server-side. Format: <code className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">LAF-YYYY-V2-N</code></p>
+      <div className="rounded-lg border border-emerald-100 bg-emerald-50 p-4 text-sm">
+        <p className="font-bold text-emerald-800">One number is reserved per request.</p>
+        <p className="mt-1 text-xs text-emerald-700">Numbers use the Manila year and a continuous sequence.</p>
       </div>
+    </section>
+  </div>;
+}
 
-      <div className="card mt-6">
-        <h2 className="font-serif text-xl font-bold text-slate-950 mb-2">QR Verification</h2>
-        <p className="text-sm text-slate-600 mb-4">
-          QR verification is planned for a future update. Each certificate is assigned a unique verification token for future public verification.
-        </p>
-        <div className="rounded-lg border border-amber-100 bg-amber-50 p-4 text-sm">
-          <p className="font-bold text-amber-800">Coming Soon</p>
-          <p className="mt-1 text-xs text-amber-700">
-            A public verification page will allow citizens to verify certificates using their certificate number or QR code.
-            The verification page will only show: certificate status, number, type, issue date, issuing barangay, and partially masked requestor name.
-          </p>
-        </div>
-      </div>
-    </AdminPageShell>
-  );
+export default function CertificateSettings() {
+  return <AdminPageShell title="Staff & Settings"><StaffAccounts /></AdminPageShell>;
 }

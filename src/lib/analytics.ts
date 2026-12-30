@@ -6,9 +6,10 @@ declare global {
 }
 
 const measurementId = import.meta.env.VITE_GA_MEASUREMENT_ID?.trim();
+const privateRoute = /^\/(admin|request-document|track-request)(\/|$)/i;
 
 export function initializeAnalytics(): boolean {
-  if (!measurementId || typeof window === 'undefined' || typeof document === 'undefined') {
+  if (!measurementId || typeof window === 'undefined' || typeof document === 'undefined' || privateRoute.test(window.location.pathname)) {
     return false;
   }
 
@@ -39,13 +40,15 @@ export function initializeAnalytics(): boolean {
 }
 
 export function trackPageView(path: string) {
+  const pathname = path.split(/[?#]/, 1)[0];
+  if (privateRoute.test(pathname)) return;
   if (!measurementId || typeof window === 'undefined' || typeof document === 'undefined' || !window.gtag) {
     return;
   }
 
   window.gtag('event', 'page_view', {
     page_title: document.title,
-    page_path: path,
-    page_location: window.location.href,
+    page_path: pathname,
+    page_location: window.location.origin + pathname,
   });
 }

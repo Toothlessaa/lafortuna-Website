@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import AdminPageShell from '../components/AdminPageShell';
 import CertificateStepWizard from '../components/CertificateStepWizard';
 import CertificateFormFields from '../components/CertificateFormFields';
@@ -10,7 +10,6 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { supabase } from '../lib/supabaseClient';
 import { generateDocx, docxToBlob, uploadGeneratedFile, getGeneratedFileUrl } from '../lib/certificateGenerator';
-import { generateCertificateNumber } from '../lib/certificateNumbering';
 import { renderCertificateHtml } from '../lib/certificateHtmlTemplates';
 import { getFormattedDate, formatDateToISODate } from '../lib/dateFormatter';
 import { generatePdfBlob } from '../lib/pdfGenerator';
@@ -26,8 +25,19 @@ const A4_HEIGHT_PX = 1123;
 const PREVIEW_PADDING_PX = 40;
 
 export default function CertificateCreate() {
+  const [searchParams] = useSearchParams();
+  const requestId = searchParams.get('request');
+  return <CertificateWizard key={requestId} requestId={requestId} />;
+}
+
+function CertificateWizard({ requestId }: { requestId: string | null }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+  const [requests, setRequests] = useState<{ id: string; full_name: string; purpose: string }[]>([]);
+  const [search, setSearch] = useState('');
+  const [requestPage, setRequestPage] = useState(0);
+  const [loadingRequests, setLoadingRequests] = useState(false);
+  const [requestDefaults, setRequestDefaults] = useState<CertificateFormData>({});
 
   const [step, setStep] = useState<Step>(0);
   const [loading, setLoading] = useState(true);
@@ -59,6 +69,26 @@ export default function CertificateCreate() {
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    const client = supabase;
+    if (requestId || !selectedType || !client) return;
+    let active = true;
+    setLoadingRequests(true);
+    const timer = window.setTimeout(async () => {
+      const query = client.from('document_requests')
+        .select('id,full_name,purpose,generated_certificates!left(id)')
+        .eq('type_id', selectedType.id).eq('status', 'Processing').is('generated_certificates', null)
+        .order('created_at').order('id');
+      if (search.trim()) query.ilike('full_name', `%${search.trim().replace(/[\\%_]/g, '\\$&')}%`);
+      const result = await query.range(requestPage * 20, requestPage * 20 + 20);
+      if (!active) return;
+      setError(result.error?.message ?? '');
+      setRequests(result.data ?? []);
+      setLoadingRequests(false);
+    }, 200);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [selectedType, requestId, search, requestPage]);
 
   const fitPreviewPage = useCallback(() => {
     const container = previewContainerRef.current;
@@ -145,21 +175,29 @@ export default function CertificateCreate() {
 
     if (tmplsErr) { setError(tmplsErr.message); setLoading(false); return; }
 
-    setCertTypes((types as CertificateType[]) || []);
+    const available = (types as CertificateType[]).filter(t => !requestId || t.id === searchParams.get('kind'));
+    setCertTypes(available);
     setTemplates((tmpls as (CertificateTemplate & { certificate_types?: CertificateType | null })[]) || []);
 
-    const prefilledType = searchParams.get('type');
-    if (prefilledType) {
-      const found = ((types as CertificateType[]) || []).find(
-        (t) => t.code === prefilledType
-      );
-      if (found) handleSelectType(found);
+    if (!available.length) setError('Open a processing request with a supported certificate type from Document Requests.');
+    else if (requestId) {
+      const { data: applicant } = await supabase.from('document_requests').select('full_name,address,purpose,fee_amount')
+        .eq('id', requestId).eq('type_id', available[0].id).eq('status', 'Processing').maybeSingle();
+      if (!applicant) {
+        setCertTypes([]);
+        setError('This request is no longer in processing. Return to Document Requests.');
+      } else {
+        setRequestDefaults({requestor_name: applicant.full_name, requestor_address: applicant.address,
+          purpose: applicant.purpose, document_fee: String(applicant.fee_amount)});
+      }
     }
 
     setLoading(false);
   }
 
   function handleSelectType(type: CertificateType) {
+    setSearch('');
+    setRequestPage(0);
     setSelectedType(type);
     setFormData({});
     setFieldErrors({});
@@ -180,7 +218,7 @@ export default function CertificateCreate() {
       defaultFields.forEach((f) => {
         defaults[f.name] = '';
       });
-      setFormData(defaults);
+      setFormData({...defaults, ...requestDefaults});
     }
   }
 
@@ -196,10 +234,9 @@ export default function CertificateCreate() {
     fieldsToUse.forEach((f) => {
       defaults[f.name] = '';
     });
-    defaults['document_fee'] = '30';
     defaults['ctc_issue_place'] = 'La Fortuna, Impasugong, Bukidnon';
     defaults['citizenship'] = 'Filipino';
-    setFormData(defaults);
+    setFormData({...defaults, ...requestDefaults});
     setFieldErrors({});
   }
 
@@ -268,7 +305,7 @@ export default function CertificateCreate() {
   }
 
   function updatePreview() {
-    if (!selectedType || !selectedTemplate) return;
+    if (!selectedType) return;
     const issueDate = formData.issue_date ? new Date(String(formData.issue_date) + 'T00:00:00') : new Date();
     const safeIssueDate = Number.isNaN(issueDate.getTime()) ? new Date() : issueDate;
     const dateFields = getFormattedDate(safeIssueDate);
@@ -317,7 +354,11 @@ export default function CertificateCreate() {
     setError('');
 
     try {
-      const certNumber = await generateCertificateNumber(selectedType.code);
+      const { data: reservation, error: reserveError } = await supabase.rpc('reserve_certificate', {
+        p_request: requestId, p_type: selectedType.id,
+      });
+      if (reserveError) throw new Error(reserveError.message);
+      const certNumber: string = reservation.number;
       const issueDate = formData.issue_date ? new Date(String(formData.issue_date) + 'T00:00:00') : new Date();
       const safeIssueDate = Number.isNaN(issueDate.getTime()) ? new Date() : issueDate;
       const dateFields = getFormattedDate(safeIssueDate);
@@ -328,12 +369,13 @@ export default function CertificateCreate() {
         signatory_name: signatory.full_name,
         signatory_position: signatory.position,
         certificate_number: certNumber,
+        document_fee: String(reservation.fee),
+        or_number: reservation.receipt || '',
       };
 
-      const safeName = sanitizeFileName(String(formData.requestor_name || formData.full_name || formData.family_name || 'certificate'));
       const year = new Date().getFullYear();
       const typeFolder = selectedType.code.toLowerCase();
-      const basePath = `${year}/${typeFolder}/${certNumber}-${safeName}`;
+      const basePath = `${year}/${typeFolder}/${certNumber}-${crypto.randomUUID()}`;
 
       let docxPath: string | null = null;
 
@@ -364,6 +406,7 @@ export default function CertificateCreate() {
       const { data: certRecord, error: insertErr } = await supabase
         .from('generated_certificates')
         .insert({
+          request_id: requestId,
           certificate_number: certNumber,
           certificate_type_id: selectedType.id,
           template_id: selectedTemplate?.id || null,
@@ -395,14 +438,7 @@ export default function CertificateCreate() {
 
       if (insertErr) throw new Error(`Failed to save certificate: ${insertErr.message}`);
 
-      await supabase.from('certificate_audit_logs').insert({
-        user_id: (await supabase.auth.getSession()).data.session?.user.id,
-        action: 'certificate_generated',
-        entity_type: 'certificate',
-        entity_id: certRecord?.id,
-        new_values: { certificate_number: certNumber },
-      });
-
+      setFormData(combined);
       setGeneratedCertNumber(certNumber);
       const pdfUrl = await getGeneratedFileUrl('certificates-generated', pdfPath);
       const docxUrl = docxPath ? await getGeneratedFileUrl('certificates-generated', docxPath) : '';
@@ -490,7 +526,26 @@ export default function CertificateCreate() {
               })}
             </div>
           )}
-          <div className="mt-6 flex justify-end">
+          {!requestId && selectedType && <div className="mt-6 grid gap-3">
+            <label className="grid gap-2 text-sm font-bold text-slate-800">Select a processing request
+              <input type="search" maxLength={150} className="input" placeholder="Search by resident name..." value={search} onChange={e => {setSearch(e.target.value); setRequestPage(0);}} />
+            </label>
+            {loadingRequests ? <LoadingSpinner label="Loading requests" /> : requests.length ? (
+              <ul className="divide-y rounded-xl border border-slate-200">
+                {requests.slice(0,20).map(r => <li key={r.id}>
+                  <Link className="flex flex-wrap items-center justify-between gap-3 p-3 text-sm hover:bg-sky-50" to={`/admin/certificates/create?request=${r.id}&kind=${selectedType.id}`}>
+                    <span><strong>{r.full_name}</strong> · {r.purpose} · {r.id.slice(0,8)}</span><span className="font-bold text-sky-800">Select</span>
+                  </Link>
+                </li>)}
+              </ul>
+            ) : <p className="text-sm text-slate-600">No matching requests in processing.</p>}
+            <div className="flex items-center gap-3">
+              {requestPage > 0 && <button className="btn-secondary" onClick={() => setRequestPage(requestPage - 1)}>Previous</button>}
+              {requests.length > 20 && <button className="btn-secondary" onClick={() => setRequestPage(requestPage + 1)}>Next</button>}
+              <Link className="font-bold text-sky-800" to="/admin/dashboard">Review requests or register a walk-in</Link>
+            </div>
+          </div>}
+          {requestId && <div className="mt-6 flex justify-end">
             <button
               type="button"
               onClick={handleNext}
@@ -499,7 +554,7 @@ export default function CertificateCreate() {
             >
               Continue
             </button>
-          </div>
+          </div>}
         </div>
       )}
 
@@ -509,10 +564,10 @@ export default function CertificateCreate() {
           <h2 className="font-serif text-2xl font-bold text-slate-950 mb-2">
             {selectedType?.name} — Requestor Information
           </h2>
-          <p className="mb-6 text-sm text-slate-600">Fill in the required information for this certificate.</p>
+            <p className="mb-6 text-sm text-slate-600">Verify the details for {String(requestDefaults.requestor_name)}. The final fee and receipt come from the office records.</p>
 
           <CertificateFormFields
-            fields={fields}
+            fields={fields.filter(field => !['document_fee', 'or_number'].includes(field.name))}
             formData={formData}
             onChange={handleFormChange}
             errors={fieldErrors}
@@ -759,24 +814,10 @@ export default function CertificateCreate() {
             )}
             <button
               type="button"
-              onClick={() => {
-                setStep(0);
-                setSelectedType(null);
-                setSelectedTemplate(null);
-                setFields([]);
-                setFormData({});
-                setFieldErrors({});
-                setSignatory(null);
-                setGeneratedCertNumber('');
-                setGeneratedPdfUrl('');
-                setGeneratedDocxUrl('');
-                setGeneratedId('');
-                setError('');
-                setNotice('');
-              }}
+              onClick={() => navigate('/admin/dashboard')}
               className="btn-secondary flex items-center gap-2"
             >
-              Create Another
+              Return to requests
             </button>
           </div>
         </div>

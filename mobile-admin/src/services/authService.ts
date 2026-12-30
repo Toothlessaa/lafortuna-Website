@@ -6,10 +6,7 @@ import type { AuthResult, ForgotPasswordInput, LoginInput, OtpResult } from '../
 import { supabaseErrorToAppError, toAppError } from '../utils/errorHandler';
 import { normalizeIdentifier } from '../utils/phoneNumber';
 
-const API_BASE_URL = process.env.EXPO_PUBLIC_API_URL;
-
-const USE_MOCK =
-  process.env.EXPO_PUBLIC_USE_MOCK === 'true' || Boolean(!supabase && !API_BASE_URL);
+const USE_MOCK = __DEV__ && process.env.EXPO_PUBLIC_USE_MOCK === 'true';
 
 const TOKEN_KEY = 'lafortuna_egov_token';
 const REMEMBER_KEY = 'lafortuna_egov_remember_me';
@@ -55,7 +52,6 @@ async function mockLogin(input: LoginInput): Promise<AuthResult> {
       id: 'mock-admin-user',
       email: input.identifier.includes('@') ? normalizeIdentifier(input.identifier) : 'admin@lafortuna.gov.ph',
       role: 'admin',
-      purokId: null,
     },
   };
 }
@@ -92,11 +88,10 @@ export async function login(input: LoginInput): Promise<AuthResult> {
 
     const { data: admin, error: roleError } = await supabase
       .from('admin_users')
-      .select('role, purok_id')
-      .or(`user_id.eq.${data.session.user.id},email.eq.${identifier}`)
-      .maybeSingle();
+      .select('role')
+      .eq('user_id',data.session.user.id);
 
-    if (roleError || !admin) {
+    if (roleError || !admin?.length) {
       await supabase.auth.signOut();
       return { ok: false, message: 'This account is not authorized as a barangay admin.' };
     }
@@ -108,8 +103,7 @@ export async function login(input: LoginInput): Promise<AuthResult> {
       user: {
         id: data.session.user.id,
         email: data.session.user.email ?? identifier,
-        role: admin.role,
-        purokId: admin.purok_id,
+        role: admin.map(a => a.role).join(','),
       },
     };
   } catch (error) {

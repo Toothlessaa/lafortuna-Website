@@ -1,10 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import SectionHeader from '../components/SectionHeader';
-import { fallbackOrdinances } from '../data';
-import { fetchOrdinances, isSupabaseConfigured } from '../lib/supabaseClient';
-import { askOrdinanceAssistant, isGeminiConfigured, searchOrdinanceChunks } from '../lib/gemini';
-import { findOrdinanceAnswer } from '../lib/ordinanceBotData';
-import type { Ordinance } from '../types';
+import { askOrdinanceAssistant, isGeminiConfigured } from '../lib/gemini';
 
 type Message = {
   role: 'user' | 'assistant';
@@ -19,27 +15,11 @@ const suggestedQuestions = [
 ];
 
 export default function Assistant() {
-  const [ordinances, setOrdinances] = useState<Ordinance[]>([]);
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
-  const [geminiReady, setGeminiReady] = useState(false);
+  const geminiReady = isGeminiConfigured();
   const listRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    setGeminiReady(isGeminiConfigured());
-    let active = true;
-    void (async () => {
-      const data = await fetchOrdinances();
-      if (!active) return;
-      if (data.length > 0) {
-        setOrdinances(data);
-      } else if (!isSupabaseConfigured) {
-        setOrdinances(fallbackOrdinances);
-      }
-    })();
-    return () => { active = false; };
-  }, []);
 
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight, behavior: 'smooth' });
@@ -53,37 +33,30 @@ export default function Assistant() {
     setLoading(true);
 
     try {
-      if (geminiReady) {
-        const relevant = searchOrdinanceChunks(ordinances, text.trim());
-        const answer = await askOrdinanceAssistant(text.trim(), relevant);
-        setMessages((prev) => [...prev, { role: 'assistant', text: answer }]);
-      } else {
-        // Static fallback — simulate response delay
-        await new Promise((r) => setTimeout(r, 600));
-        setMessages((prev) => [...prev, { role: 'assistant', text: findOrdinanceAnswer(text.trim()) }]);
-      }
+      const answer = await askOrdinanceAssistant(text.trim());
+      setMessages((prev) => [...prev, { role: 'assistant', text: answer }]);
     } catch {
       setMessages((prev) => [...prev, { role: 'assistant', text: 'Sorry, something went wrong. Please try again.' }]);
     }
     setLoading(false);
-  }, [loading, ordinances, geminiReady]);
+  }, [loading]);
 
   return (
     <section className="container-page py-8 sm:py-12">
       <SectionHeader
         eyebrow="Ordinance Assistant"
         title="Ask About Barangay Rules"
-        description="Ask questions about barangay ordinances, document requirements, and community policies. Powered by AI."
+        description="Ask questions about barangay ordinances, document requirements, and community policies."
       />
 
       {!geminiReady ? (
         <div className="card mb-6 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
           <p className="font-bold">Using basic mode</p>
-          <p className="mt-1">The AI-powered assistant needs a Gemini API key to enable smarter answers. A basic version is active with common questions and answers.</p>
+          <p className="mt-1">The assistant uses local answers to common questions.</p>
         </div>
       ) : (
         <div className="card mb-6 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm font-bold text-emerald-800">
-          AI assistant is active and ready.
+          Questions may be processed by Google Gemini. Leave out personal information.
         </div>
       )}
 
@@ -148,6 +121,7 @@ export default function Assistant() {
             <input
               type="text"
               value={input}
+              maxLength={500}
               onChange={(e) => setInput(e.target.value)}
               placeholder="Type your question..."
               disabled={loading}

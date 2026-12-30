@@ -164,10 +164,7 @@ Deno.serve(async (req) => {
   }
 
   const record = payload.record ?? {};
-  const body =
-    record.full_name && record.document_type
-      ? `${record.full_name} requested ${record.document_type}`
-      : 'A resident submitted a new document request.';
+  const body = 'A resident submitted a new document request.';
 
   const supabase = createClient(Deno.env.get('SUPABASE_URL') ?? '', serviceRoleKey);
 

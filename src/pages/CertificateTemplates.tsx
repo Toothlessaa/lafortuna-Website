@@ -186,11 +186,6 @@ export default function CertificateTemplates() {
           setNotice('Template uploaded successfully.');
         }
 
-        await client.from('certificate_audit_logs').insert({
-          action: 'template_uploaded',
-          entity_type: 'template',
-          new_values: { storage_path: storagePath },
-        });
 
         await loadData();
       } catch (err) {
@@ -252,12 +247,6 @@ export default function CertificateTemplates() {
         return;
       }
 
-      await supabase.from('certificate_audit_logs').insert({
-        action: 'template_replaced',
-        entity_type: 'template',
-        entity_id: uploadTarget.id,
-        new_values: { version: newVersion, storage_path: storagePath },
-      });
 
       setNotice(`Template replaced. New version: ${newVersion}.`);
       setUploadTarget(null);

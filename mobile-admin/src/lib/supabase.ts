@@ -20,4 +20,3 @@ export const supabase = isConfigured
 
 export const announcementImagesBucket = 'announcement-images';
 export const achievementPhotosBucket = 'achievement-photos';
-export const orImagesBucket = 'or-images';

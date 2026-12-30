@@ -34,7 +34,7 @@ export const agricultureQA: BotEntry[] = [
   },
   {
     keywords: ['irrigation', 'water', 'drought', 'dry'],
-    answer: 'For small farms, use drum irrigation or drip systems. The National Irrigation Administration (NIA) manages communal irrigation systems. Report water issues to your purok leader.',
+    answer: 'For small farms, use drum irrigation or drip systems. The National Irrigation Administration (NIA) manages communal irrigation systems. Report water issues to the barangay office.',
   },
   {
     keywords: ['hello', 'hi', 'hey', 'good morning', 'good afternoon'],

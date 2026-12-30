@@ -4,7 +4,7 @@ Official React Vite TypeScript website for Barangay La Fortuna with public infor
 
 ## Setup
 
-1. Install dependencies: `npm install`
+1. Use Node.js 22.13+ and install dependencies: `npm ci`
 2. Copy `.env.example` to `.env`
 3. Add your Supabase project values:
 
@@ -16,20 +16,17 @@ VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 4. Run locally: `npm run dev`
 5. Build for Netlify: `npm run build`
 
-## Supabase
+## Supabase V2
 
-Run `supabase-schema.sql` in the Supabase SQL editor, then run `supabase-rls-policies.sql` so public pages and admin actions are allowed by Row Level Security. Create storage buckets named `valid-ids` and `announcement-images`, or update the bucket names in `src/lib/supabaseClient.ts`.
+Use a **new, empty Supabase project**. [Deployment and migration guide](docs/supabase-v2.md) covers the connection, staff setup, role assignments and legacy import. The scripts apply `supabase/migrations` in order. No SQL editor or Docker is required.
 
-Keep `valid-ids` private because it stores resident ID photos. The admin dashboard opens valid IDs using short-lived signed URLs.
-
-You can also run `supabase-storage-setup.sql` in the Supabase SQL editor to create the storage buckets and basic upload/read policies.
-
-Admin login uses Supabase Auth. Create the admin account in `Authentication > Users`, then add that user's ID and email to the `admin_users` table.
-
-```sql
-insert into admin_users (user_id, email)
-values ('PASTE_AUTH_USER_ID_HERE', 'admin@lafortuna.gov');
+```sh
+npm run db:test   # local, synthetic data
+npm run db:plan   # preview the target and pending files
+npm run db:push   # apply pending migrations transactionally
 ```
+
+The database URI belongs only in the local, ignored `.env`. Frontend hosting needs only the public project URL and publishable key. Run the database setup before switching clients to V2.
 
 ## Netlify
 
@@ -55,7 +52,7 @@ Then use this value in the Admin Dashboard `Photo URL` field:
 
 Put announcement or news images in `public/assets/announcements`. Example: `public/assets/announcements/cleanup-drive.jpg`.
 
-You can also upload announcement images from your computer in the Admin Dashboard. For this, create a public Supabase Storage bucket named `announcement-images`.
+The content manager can also upload announcement images using the `announcement-images` bucket provisioned by the migrations.
 
 Then use this value in the Admin Dashboard `Image URL` field:
 

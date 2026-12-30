@@ -1,48 +1,12 @@
-import { FormEvent, useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { supabase } from '../lib/supabaseClient';
+import { FormEvent, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { recordActivity, setRememberMe, supabase } from '../lib/supabaseClient';
 
 export default function AdminLogin() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => {
-      if (data.session) void redirectAfterLogin(data.session.user.id, data.session.user.email ?? '');
-    });
-  }, [navigate]);
-
-  async function redirectAfterLogin(userId: string, email: string) {
-    if (!supabase) {
-      navigate('/admin/dashboard');
-      return;
-    }
-    const { data: adminUser, error: adminError } = await supabase
-      .from('admin_users')
-      .select('role')
-      .or(`user_id.eq.${userId},email.eq.${email}`)
-      .maybeSingle();
-
-    if (adminError || !adminUser) {
-      await supabase.auth.signOut();
-      setError('Your account is not authorized as a barangay admin.');
-      return;
-    }
-
-    if (adminUser?.role === 'medicines_admin') {
-      navigate('/admin/medicines');
-    } else if (adminUser?.role === 'agriculture_admin') {
-      navigate('/admin/agriculture/dashboard');
-    } else if (adminUser?.role === 'purok_leader') {
-      navigate('/admin/purok/attendance');
-    } else if (adminUser?.role === 'treasurer') {
-      navigate('/admin/purok/payments');
-    } else {
-      navigate('/admin/dashboard');
-    }
-  }
+  const location = useLocation();
+  const [error, setError] = useState<string>(location.state?.message ?? '');
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -54,6 +18,7 @@ export default function AdminLogin() {
     }
 
     const formData = new FormData(event.currentTarget);
+    setRememberMe(formData.has('remember'));
     setLoading(true);
     const { error: loginError, data: loginData } = await supabase.auth.signInWithPassword({
       email: String(formData.get('email')),
@@ -66,7 +31,8 @@ export default function AdminLogin() {
       return;
     }
 
-    await redirectAfterLogin(loginData.user?.id ?? '', loginData.user?.email ?? '');
+    recordActivity(loginData.user.id);
+    navigate('/admin', { replace: true });
   }
 
   return (
@@ -158,7 +124,7 @@ export default function AdminLogin() {
           <label className="flex cursor-pointer items-center gap-2.5 text-sm text-white/60">
             <input
               type="checkbox"
-              defaultChecked
+              name="remember"
               className="h-4 w-4 rounded border-white/30 bg-white/10 text-emerald-500 focus:ring-2 focus:ring-emerald-500/30 focus:ring-offset-0"
             />
             Remember me

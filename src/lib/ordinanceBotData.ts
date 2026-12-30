@@ -14,7 +14,7 @@ export const ordinanceQA: BotEntry[] = [
   },
   {
     keywords: ['barangay clearance', 'requirements', 'how to get', 'apply', 'barangay clearance requirements'],
-    answer: 'Requirements: 1. Accomplished application form. 2. Valid government-issued ID. 3. Proof of residency (utility bill, cedula, or purok leader certification). 4. Cedula if available. 5. PHP 100.00 processing fee. Processing time: 1-2 working days. Valid for one year.',
+    answer: 'Bring your completed application, valid government-issued ID and proof of residency to the barangay office. Check the request form for the current fee and pay in cash at the office.',
   },
   {
     keywords: ['certificate of residency', 'certificate of residency requirements'],

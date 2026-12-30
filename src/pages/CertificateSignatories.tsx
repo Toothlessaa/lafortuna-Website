@@ -103,23 +103,12 @@ export default function CertificateSignatories() {
         .update(payload)
         .eq('id', editing.id);
       if (updateErr) { setError(updateErr.message); setSaving(false); return; }
-      await supabase.from('certificate_audit_logs').insert({
-        action: 'signatory_updated',
-        entity_type: 'signatory',
-        entity_id: editing.id,
-        new_values: payload,
-      });
       setNotice('Signatory updated successfully.');
     } else {
       const { error: insertErr } = await supabase
         .from('certificate_signatories')
         .insert(payload);
       if (insertErr) { setError(insertErr.message); setSaving(false); return; }
-      await supabase.from('certificate_audit_logs').insert({
-        action: 'signatory_added',
-        entity_type: 'signatory',
-        new_values: payload,
-      });
       setNotice('Signatory added successfully.');
     }
 

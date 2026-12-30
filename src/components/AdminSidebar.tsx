@@ -1,11 +1,8 @@
-import { useEffect, useState } from 'react';
-import { NavLink, useLocation } from 'react-router-dom';
-import { supabase } from '../lib/supabaseClient';
-import type { AdminRole } from './AdminPageShell';
+import { NavLink } from 'react-router-dom';
+import type { AdminRole } from './StaffAccess';
 
 type AdminSidebarProps = {
-  role: AdminRole;
-  purokId?: number | null;
+  roles: AdminRole[];
   onLogout: () => void;
   isOpen?: boolean;
   onClose?: () => void;
@@ -43,7 +40,6 @@ const I = {
   Messages: <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10Z" strokeLinecap="round" strokeLinejoin="round"/></svg>,
   Revenue: <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" strokeLinecap="round" strokeLinejoin="round"/></svg>,
   'Barangay Info': <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4m0-4h.01" strokeLinecap="round" strokeLinejoin="round"/></svg>,
-  'Purok Members': <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path d="M12 4.354a4 4 0 1 0 0 5.292M15 21H3v-1a6 6 0 0 1 12 0v1Zm0 0h6v-1a6 6 0 0 0-9-5.197m3-10.449a4 4 0 1 0 0 5.292" strokeLinecap="round" strokeLinejoin="round"/></svg>,
   Medicines: <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path d="M19 14V6a2 2 0 0 0-2-2H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-2M12 4v10m-3-3h6" strokeLinecap="round" strokeLinejoin="round"/></svg>,
   Certificates: <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8"><path d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" strokeLinecap="round" strokeLinejoin="round"/></svg>,
 };
@@ -76,21 +72,8 @@ function SubNavLink({ to, label }: { to: string; label: string }) {
   );
 }
 
-export default function AdminSidebar({ role, purokId, onLogout, isOpen, onClose }: AdminSidebarProps) {
-  const [purokName, setPurokName] = useState('');
-
-  useEffect(() => {
-    if (!purokId || !supabase) return;
-    void supabase.from('puroks').select('name').eq('id', purokId).maybeSingle().then(({ data }) => {
-      if (data) setPurokName((data as { name: string }).name);
-    });
-  }, [purokId]);
-
-  const roleLabel = role === 'medicines_admin' ? 'Medicine Manager'
-    : role === 'agriculture_admin' ? 'Agriculture Admin'
-    : role === 'purok_leader' ? `Purok — ${purokName}`
-    : role === 'treasurer' ? 'Treasurer'
-    : 'Super Admin';
+export default function AdminSidebar({ roles, onLogout, isOpen, onClose }: AdminSidebarProps) {
+  const roleLabel = roles.join(' · ').replaceAll('_', ' ');
 
   function handleClose() { onClose?.(); }
 
@@ -106,10 +89,10 @@ export default function AdminSidebar({ role, purokId, onLogout, isOpen, onClose 
 
       <div className="admin-sidebar-nav mt-5 flex-1 overflow-y-auto">
         <div className="grid gap-0.5">
-          <div onClick={handleClose}><NavLinkItem to="/admin" icon={I.Dashboard} label="Dashboard" end /></div>
-          <div onClick={handleClose}><NavLinkItem to="/admin/population" icon={I.Population} label="Population" /></div>
+          <div onClick={handleClose}><NavLinkItem to={roles.includes('super_admin') ? '/admin' : '/admin/overview'} icon={I.Dashboard} label="Dashboard" end /></div>
+          {roles.includes('secretary') && <div onClick={handleClose}><NavLinkItem to="/admin/population" icon={I.Population} label="Population" /></div>}
 
-          {role === 'super_admin' ? (
+          {roles.includes('content_manager') ? (
             <>
               <SectionLabel label="Content" />
               <div onClick={handleClose}><NavLinkItem to="/admin/announcements" icon={I.Announcements} label="Announcements" /></div>
@@ -118,40 +101,39 @@ export default function AdminSidebar({ role, purokId, onLogout, isOpen, onClose 
               <div onClick={handleClose}><NavLinkItem to="/admin/projects" icon={I.Projects} label="Projects" /></div>
               <div onClick={handleClose}><NavLinkItem to="/admin/achievements" icon={I.Achievements} label="Achievements" /></div>
 
+              <div onClick={handleClose}><NavLinkItem to="/admin/messages" icon={I.Messages} label="Messages" /></div>
+              <div onClick={handleClose}><NavLinkItem to="/admin/barangay-stats" icon={I['Barangay Info']} label="Barangay Info" /></div>
+            </>
+          ) : null}
+          {roles.includes('secretary') && <>
               <SectionLabel label="Requests" />
               <div onClick={handleClose}><NavLinkItem to="/admin/dashboard" icon={I['Doc Requests']} label="Document Requests" /></div>
-              <div onClick={handleClose}><NavLinkItem to="/admin/document-types" icon={I['Doc Types']} label="Document Types" /></div>
-              <div onClick={handleClose}><NavLinkItem to="/admin/fees" icon={I.Fees} label="Fees" /></div>
-              <div onClick={handleClose}><NavLinkItem to="/admin/revenue" icon={I.Revenue} label="Revenue" /></div>
               <div onClick={handleClose}><NavLinkItem to="/admin/released" icon={I['Released Docs']} label="Released Docs" /></div>
-              <div onClick={handleClose}><NavLinkItem to="/admin/messages" icon={I.Messages} label="Messages" /></div>
-
-              <SectionLabel label="Certificates" />
+          </>}
+          {roles.includes('super_admin') && <div onClick={handleClose}><NavLinkItem to="/admin/document-types" icon={I['Doc Types']} label="Document Types & Fees" /></div>}
+          {(roles.includes('secretary') || roles.includes('super_admin')) && <SectionLabel label="Certificates" />}
+          {roles.includes('secretary') && <>
               <div onClick={handleClose}><NavLinkItem to="/admin/certificates/create" icon={I.Certificates} label="Create Certificate" /></div>
-              <div onClick={handleClose}><NavLinkItem to="/admin/certificates/templates" icon={I.Certificates} label="Certificate Templates" /></div>
               <div onClick={handleClose}><NavLinkItem to="/admin/certificates/generated" icon={I.Certificates} label="Generated Certificates" /></div>
+          </>}
+          {roles.includes('super_admin') ? (
+            <>
+              <div onClick={handleClose}><NavLinkItem to="/admin/certificates/templates" icon={I.Certificates} label="Certificate Templates" /></div>
               <div onClick={handleClose}><NavLinkItem to="/admin/certificates/signatories" icon={I.Certificates} label="Signatories" /></div>
-              <div onClick={handleClose}><NavLinkItem to="/admin/certificates/settings" icon={I.Certificates} label="Certificate Settings" /></div>
-
               <SectionLabel label="Admin" />
-              <div onClick={handleClose}><NavLinkItem to="/admin/barangay-stats" icon={I['Barangay Info']} label="Barangay Info" /></div>
-              <div onClick={handleClose}><NavLinkItem to="/admin/purok/members" icon={I['Purok Members']} label="Purok Members" /></div>
+              <div onClick={handleClose}><NavLinkItem to="/admin/certificates/settings" icon={I.Certificates} label="Staff & Settings" /></div>
 
-              <SectionLabel label="Agriculture" />
-              {agriLinks.map((link) => (
-                <div key={link.to} onClick={handleClose}><SubNavLink to={link.to} label={link.label} /></div>
-              ))}
             </>
           ) : null}
 
-          {role === 'medicines_admin' ? (
+          {roles.includes('medicines_admin') ? (
             <>
               <SectionLabel label="Inventory" />
               <div onClick={handleClose}><NavLinkItem to="/admin/medicines" icon={I.Medicines} label="Medicines" /></div>
             </>
           ) : null}
 
-          {role === 'agriculture_admin' ? (
+          {roles.includes('agriculture_admin') ? (
             <>
               <SectionLabel label="Agriculture" />
               {agriLinks.map((link) => (
@@ -160,19 +142,10 @@ export default function AdminSidebar({ role, purokId, onLogout, isOpen, onClose 
             </>
           ) : null}
 
-          {role === 'purok_leader' ? (
-            <>
-              <SectionLabel label="Management" />
-              <div onClick={handleClose}><NavLinkItem to="/admin/purok/members" icon={I['Purok Members']} label="Purok Members" /></div>
-            </>
-          ) : null}
-
-          {role === 'treasurer' ? (
+          {roles.includes('treasurer') ? (
             <>
               <SectionLabel label="Financial" />
-              <div onClick={handleClose}><NavLinkItem to="/admin/dashboard" icon={I['Doc Requests']} label="Requests" /></div>
-              <div onClick={handleClose}><NavLinkItem to="/admin/revenue" icon={I.Revenue} label="Revenue" /></div>
-              <div onClick={handleClose}><NavLinkItem to="/admin/purok/members" icon={I['Purok Members']} label="Purok Members" /></div>
+              <div onClick={handleClose}><NavLinkItem to="/admin/revenue" icon={I.Revenue} label="Cash & Revenue" /></div>
             </>
           ) : null}
         </div>

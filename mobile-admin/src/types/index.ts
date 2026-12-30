@@ -1,6 +1,5 @@
 export type RequestStatus = 'Pending' | 'Processing' | 'Ready for Pickup' | 'Released' | 'Rejected';
 
-export type PaymentStatus = 'not_applicable' | 'pending_verification' | 'paid' | 'rejected';
 
 export type Announcement = {
   id: string;
@@ -38,20 +37,12 @@ export type DocumentRequest = {
   address: string;
   purok: string | null;
   contact_number: string;
-  email: string | null;
+  request_source: 'online' | 'walk_in';
   document_type: string;
   purpose: string;
-  message: string | null;
-  valid_id_url: string | null;
   status: RequestStatus;
   created_at: string;
-  payment_status: PaymentStatus;
-  payment_method: string | null;
-  proof_of_payment_url: string | null;
-  fee_amount: number | null;
-  payment_notes: string | null;
-  or_issued: boolean;
-  or_image_url: string | null;
+  fee_amount: number;
 };
 
 export type ContactMessage = {
@@ -97,5 +88,5 @@ export type Resident = {
 export type AdminUser = {
   id: string;
   role: string;
-  purok_id: number | null;
+  user_id: string;
 };

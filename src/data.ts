@@ -1,19 +1,4 @@
-import type { Achievement, AchievementCategory, AgriculturalPost, Announcement, BarangayProject, Medicine, MedicineCategory, Official, Ordinance, PaymentMethod, Service, StockLevel, TouristSpot } from './types';
-
-export const PAYMENT_METHODS: Record<PaymentMethod, { id: PaymentMethod; label: string; shortLabel: string; accountNumber?: string; accountName?: string; receiverName?: string; bankName?: string; qrImage?: string; instructions: string; icon: string }> = {
-  landbank: {
-    id: 'landbank',
-    label: 'Landbank Transfer',
-    shortLabel: 'Landbank',
-    bankName: 'Landbank of the Philippines (LANDBANK)',
-    accountNumber: '000962-1001-12',
-    accountName: 'BARANGAY GOVERNMENT OF LA FORTUNA',
-    instructions: 'Transfer or deposit the exact fee amount to the Landbank account below. Use any LANDBANK branch, LANDBANK iAccess, or another online banking app. Keep your transaction receipt ready.',
-    icon: 'M3 21V8l9-5 9 5v13M3 8h18M7 12h10M7 16h10',
-  },
-};
-
-export const PAYMENT_METHOD_ORDER: PaymentMethod[] = ['landbank'];
+import type { Achievement, AchievementCategory, AgriculturalPost, Announcement, BarangayProject, Medicine, MedicineCategory, Official, Ordinance, Service, StockLevel, TouristSpot } from './types';
 
 export const MEDICINE_CATEGORIES: MedicineCategory[] = ['Pain Relief', 'Vitamins', 'Antibiotics', 'First Aid', 'Cough & Cold', 'Other'];
 
@@ -70,7 +55,7 @@ export const featuredOrdinance: Ordinance = {
 
 export const fallbackOrdinances: Ordinance[] = [
   { id: 'ord-1', title: 'Barangay Peace and Order Ordinance', content: 'Section 1. Curfew Hours. All minors under 18 years old must be off the streets by 10:00 PM. Exceptions apply for emergencies or when accompanied by a parent or guardian.\n\nSection 2. Videoke and Sound Systems. The use of videoke machines, karaoke, and other amplified sound systems is allowed only until 10:00 PM on weekdays and 11:00 PM on weekends and holidays. Violators will be issued a warning on the first offense and fined PHP 500.00 on the second offense.', category: 'Peace and Order', created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
-  { id: 'ord-2', title: 'Barangay Clearance Requirements', content: 'Requirements for Barangay Clearance:\n\n1. Accomplished application form\n2. Valid government-issued ID\n3. Proof of residency (e.g., utility bill, cedula, or certification from the purok leader)\n4. Cedula (Community Tax Certificate) if available\n5. Payment of PHP 100.00 processing fee\n\nProcessing time: 1-2 working days. The clearance is valid for one year.', category: 'Document Requirements', created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
+  { id: 'ord-2', title: 'Barangay Clearance Requirements', content: 'Requirements for Barangay Clearance:\n\n1. Accomplished application form\n2. Valid government-issued ID\n3. Proof of residency (e.g., utility bill or cedula)\n4. Cedula (Community Tax Certificate) if available\n5. Pay the current processing fee in cash at the barangay office.', category: 'Document Requirements', created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
   { id: 'ord-3', title: 'Certificate of Residency Requirements', content: 'Requirements for Certificate of Residency:\n\n1. Valid government-issued ID\n2. Current address details (house number, street, purok)\n3. Certification from the purok or sitio leader confirming residency\n4. Fee: PHP 50.00\n\nThe certificate confirms that the requester is a bona fide resident of Barangay La Fortuna. Processing time is 1 working day.', category: 'Document Requirements', created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
   { id: 'ord-4', title: 'Business Clearance Requirements', content: 'Requirements for Business Clearance:\n\n1. Valid government-issued ID of the business owner\n2. Business name and details\n3. Barangay clearance (mayor\'s permit from the barangay)\n4. Proof of business location (lease contract or land title)\n5. Fee: PHP 150.00\n\nAll businesses must secure a Business Clearance before starting operations.', category: 'Document Requirements', created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
   { id: 'ord-5', title: 'Noise Control Ordinance', content: 'Section 1. Maximum Noise Levels. Noise from any source within the barangay shall not exceed 60 decibels during daytime (6:00 AM to 10:00 PM) and 50 decibels during nighttime (10:00 PM to 6:00 AM).\n\nSection 2. Construction Hours. Construction activities are allowed only from 7:00 AM to 6:00 PM on weekdays and 8:00 AM to 5:00 PM on Saturdays. No construction is allowed on Sundays and public holidays.', category: 'Peace and Order', created_at: new Date().toISOString(), updated_at: new Date().toISOString() },
@@ -341,10 +326,10 @@ export const aboutGoalItems = [
 
 export const serviceProcessSteps = [
   'Choose the service or document you need.',
-  'Prepare requirements and upload a valid ID when needed.',
-  'Pay the fee through GCash or Palawan Express when required, and upload the proof of payment.',
-  'Submit the form and save your Tracking ID.',
-  'Track updates online or visit the barangay hall when ready.',
+  'Submit online and save your private tracking code, or apply at the barangay hall.',
+  'Bring your ID and requirements to the office for verification.',
+  'Pay any document fee in cash at the office and keep your official receipt.',
+  'Track updates online and collect your document at the hall.',
 ];
 
 export const appointmentSlots = ['Morning assistance', 'Afternoon assistance', 'Follow-up schedule', 'Document pickup window'];
@@ -379,6 +364,6 @@ export const innovationPrograms = [
 export const contactFaqs = [
   { question: 'Where is the barangay office located?', answer: siteSettings.office_address },
   { question: 'When is the office open?', answer: siteSettings.office_hours },
-  { question: 'How do I follow up a document request?', answer: 'Use the Track Request page with your Tracking ID and contact number.' },
+  { question: 'How do I follow up a document request?', answer: 'Use your private code on the Track Request page.' },
   { question: 'Who should I contact in an emergency?', answer: 'Open the Emergency page and call the correct hotline for your concern.' },
 ];
