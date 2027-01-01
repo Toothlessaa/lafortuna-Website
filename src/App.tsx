@@ -4,10 +4,12 @@ import Footer from './components/Footer';
 import LoadingSpinner from './components/LoadingSpinner';
 import MobileQuickActions from './components/MobileQuickActions';
 import Navbar from './components/Navbar';
+import { ResidentDemoProvider } from './components/ResidentDemo';
 import StaffAccess, { RequireRole } from './components/StaffAccess';
 import { trackPageView } from './lib/analytics';
 
 const Home = lazy(() => import('./pages/Home'));
+const ResidentPortal = lazy(() => import('./pages/ResidentPortal'));
 const About = lazy(() => import('./pages/About'));
 const Officials = lazy(() => import('./pages/Officials'));
 const Announcements = lazy(() => import('./pages/Announcements'));
@@ -63,19 +65,24 @@ const CertificateDetail = lazy(() => import('./pages/CertificateDetail'));
 
 export default function App() {
   const location = useLocation();
-  const isAdminPage = location.pathname.startsWith('/admin');
+  const isPortal = /^\/(admin|user)(\/|$)/.test(location.pathname);
 
   useEffect(() => {
     trackPageView(`${location.pathname}${location.search}${location.hash}`);
   }, [location.hash, location.pathname, location.search]);
 
   return (
-    <div className="flex min-h-screen flex-col">
-      {isAdminPage ? null : <Navbar />}
+    <ResidentDemoProvider><div className="flex min-h-screen flex-col">
+      {!isPortal && <Navbar />}
       <main id="main-content" className="flex-1">
         <Suspense fallback={<LoadingSpinner />}>
           <Routes>
             <Route path="/" element={<Home />} />
+            <Route path="/user/*" element={<ResidentPortal />} />
+            <Route path="/marketplace" element={<ResidentPortal />} />
+            <Route path="/jobs" element={<ResidentPortal />} />
+            <Route path="/book-appointment" element={<ResidentPortal />} />
+            <Route path="/lost-found/:reportId?" element={<ResidentPortal />} />
             <Route path="/about" element={<About />} />
             <Route path="/officials" element={<Officials />} />
             <Route path="/announcements" element={<Announcements />} />
@@ -149,8 +156,8 @@ export default function App() {
           </Routes>
         </Suspense>
       </main>
-      {isAdminPage ? null : <Footer />}
-      {isAdminPage ? null : <MobileQuickActions />}
-    </div>
+      {!isPortal && <Footer />}
+      {!isPortal && <MobileQuickActions />}
+    </div></ResidentDemoProvider>
   );
 }
