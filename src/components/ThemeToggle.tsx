@@ -9,7 +9,7 @@ function getCurrentMode(): ThemeMode {
   return document.documentElement.dataset.theme === 'night' ? 'night' : 'day';
 }
 
-export default function ThemeToggle({ fullWidth = false }: { fullWidth?: boolean }) {
+export default function ThemeToggle({ fullWidth = false, compact = false }: { fullWidth?: boolean; compact?: boolean }) {
   const [mode, setMode] = useState<ThemeMode>(() => getCurrentMode());
 
   useEffect(() => {
@@ -53,7 +53,7 @@ export default function ThemeToggle({ fullWidth = false }: { fullWidth?: boolean
           </svg>
         )}
       </span>
-      {fullWidth ? `Switch to ${mode === 'day' ? 'Night' : 'Day'} Mode` : mode === 'day' ? 'Day' : 'Night'}
+      <span className={compact ? 'hidden lg:inline' : undefined}>{fullWidth ? `Switch to ${mode === 'day' ? 'Night' : 'Day'} Mode` : mode === 'day' ? 'Day' : 'Night'}</span>
     </button>
   );
 }

@@ -1,6 +1,7 @@
 import { NavLink, Link, useLocation } from 'react-router-dom';
 import { useEffect, useRef, useState } from 'react';
 import ThemeToggle from './ThemeToggle';
+import { useResidentDemo } from './ResidentDemo';
 import { siteSettings } from '../data';
 
 const navGroups = [
@@ -15,6 +16,7 @@ const navGroups = [
     label: 'Services',
     links: [
       { to: '/services', label: 'All Services' },
+      { to: '/book-appointment', label: 'Book Appointment' },
       { to: '/request-document', label: 'Request Document' },
       { to: '/track-request', label: 'Track Request' },
       { to: '/medicines', label: 'Medicine Availability' },
@@ -26,6 +28,9 @@ const navGroups = [
     label: 'Community',
     links: [
       { to: '/announcements', label: 'Announcements' },
+      { to: '/marketplace', label: 'Browse Products' },
+      { to: '/jobs', label: 'Browse Jobs' },
+      { to: '/lost-found', label: 'Browse Items (Lost & Found)' },
       { to: '/achievements', label: 'Achievement Wall' },
       { to: '/tourism', label: 'Tourism' },
       { to: '/projects', label: 'Projects' },
@@ -34,6 +39,7 @@ const navGroups = [
 ];
 
 export default function Navbar() {
+  const { signedIn } = useResidentDemo();
   const [open, setOpen] = useState(false);
   const [openGroup, setOpenGroup] = useState<string | null>(null);
   const headerRef = useRef<HTMLElement | null>(null);
@@ -68,7 +74,7 @@ export default function Navbar() {
             <button type="button" className="text-left uppercase tracking-[0.14em] transition-colors duration-200 hover:text-white">English</button>
           </div>
           <div className="flex items-center gap-4">
-            <Link to="/track-request" className="transition-colors duration-200 hover:text-white">Resident Login</Link>
+            <Link to={signedIn ? '/user/dashboard' : '/user/login'} onClick={closeMenus} className="transition-colors duration-200 hover:text-white">{signedIn ? 'Dashboard' : 'Resident Login'}</Link>
             <Link to="/admin/login" className="transition-colors duration-200 hover:text-white">Admin Login</Link>
           </div>
         </div>
@@ -90,7 +96,7 @@ export default function Navbar() {
           <span>Menu</span>
         </button>
 
-        <div id="site-menu" className={`${open ? 'block' : 'hidden'} absolute left-0 right-0 top-[101px] border-b border-white/10 bg-[var(--brand-navy)] px-4 py-4 shadow-xl shadow-slate-950/30 sm:top-[117px] lg:static lg:block lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none`}>
+        <div id="site-menu" className={`${open ? 'block' : 'hidden'} absolute left-0 right-0 top-full max-h-[calc(100dvh-8rem)] overflow-y-auto border-b border-white/10 bg-[var(--brand-navy)] px-4 py-4 shadow-xl shadow-slate-950/30 lg:static lg:block lg:max-h-none lg:overflow-visible lg:border-0 lg:bg-transparent lg:p-0 lg:shadow-none`}>
           <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-1">
             <DesktopNavLink to="/" label="Home" onClick={closeMenus} />
 
