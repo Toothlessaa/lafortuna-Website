@@ -23,9 +23,10 @@ export function useStaff() {
   return staff;
 }
 
-export function RequireRole({ role }: { role: AdminRole }) {
+export function RequireRole({ role }: { role: AdminRole | AdminRole[] }) {
   const { roles, home } = useStaff();
-  return roles.includes(role) ? <Outlet /> : <Navigate to={home} replace />;
+  const allowed = Array.isArray(role) ? role : [role];
+  return allowed.some(item => roles.includes(item)) ? <Outlet /> : <Navigate to={home} replace />;
 }
 
 export default function StaffAccess() {

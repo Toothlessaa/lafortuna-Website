@@ -4,7 +4,10 @@ import { fetchDocumentTypes, supabase } from '../lib/supabaseClient';
 import LoadingSpinner from '../components/LoadingSpinner';
 
 type Due = { id: string; full_name: string; document_type: string; fee_amount: number; receipt_no: string | null };
-type Receipt = { id: string; receipt_no: string; amount: number; collected_at: string; document_type: string; request_id: string };
+type Receipt = { id: string; receipt_no: string | null; method?: string; amount: number; collected_at: string; document_type: string; request_id: string };
+function methodLabel(method?: string) {
+  return method === 'gcash' ? 'GCash' : method === 'landbank' ? 'LANDBANK' : 'Cash';
+}
 type Report = { count: number; total: number; rows: Receipt[] };
 const money = new Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' });
 const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Manila' }).format(new Date());
@@ -85,13 +88,13 @@ export default function AdminRevenue() {
 
   async function download() {
     if (!supabase || !report) return;
-    const lines = ['Collected,Receipt,Document,Amount (PHP),Request'];
+    const lines = ['Collected,Method,Receipt,Document,Amount (PHP),Request'];
     for (let i=0; i<report.count; i+=50) {
       const {data,error} = await supabase.rpc('cash_report',{p_from:from || '0001-01-01',p_to:to || today,p_offset:i,p_type:type || null});
       if (error || data.count!==report.count || data.total!==report.total) return setError('Report changed or unavailable. Refresh and retry.');
       for (const row of data.rows as Receipt[]) {
         const name = row.document_type.replace(/^[\s=+@-]+/,'').replaceAll('"','""');
-        lines.push(`${row.collected_at},${row.receipt_no},"${name}",${row.amount.toFixed(2)},${row.request_id}`);
+        lines.push(`${row.collected_at},${methodLabel(row.method)},${row.receipt_no ?? ''},"${name}",${row.amount.toFixed(2)},${row.request_id}`);
       }
     }
     const a = document.createElement('a');
@@ -121,7 +124,7 @@ export default function AdminRevenue() {
           <label className={filterLabel}>Document type<select className={filterInput} value={type} onChange={e=>setType(e.target.value)}>
             <option value="">All</option>{types.map(t => <option key={t}>{t}</option>)}
           </select></label>
-          <label className={filterLabel}>Payment method<select className={filterInput} disabled><option>Cash</option></select></label>
+          <label className={filterLabel}>Payment methods<select className={filterInput} disabled><option>Cash · GCash · LANDBANK</option></select></label>
         </div>
       </section>
       <section className="card mt-4 grid gap-4 overflow-x-auto">
@@ -135,7 +138,7 @@ export default function AdminRevenue() {
               <td className="whitespace-nowrap p-2 text-slate-600 sm:p-3">{new Date(r.collected_at).toLocaleString('en-PH',{timeZone:'Asia/Manila'})}</td>
               <td className="p-2 font-mono sm:p-3" title={r.request_id}>{r.request_id.slice(0,8)}</td>
               <td className="p-2 sm:p-3">{r.document_type}</td><td className="whitespace-nowrap p-2 font-black sm:p-3">{money.format(r.amount)}</td>
-              <td className="p-2 sm:p-3">Cash</td><td className="p-2 sm:p-3"><span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">{r.receipt_no}</span></td>
+              <td className="p-2 sm:p-3">{methodLabel(r.method)}</td><td className="p-2 sm:p-3">{r.receipt_no ? <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-800">{r.receipt_no}</span> : <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-bold text-sky-800">Online</span>}</td>
             </tr>)}</tbody>
           </table>
           {report.count > 50 && <div className="flex gap-4"><button className="btn-secondary" disabled={!offset} onClick={()=>setOffset(offset-50)}>Previous</button><button className="btn-secondary" disabled={offset+50>=report.count} onClick={()=>setOffset(offset+50)}>Next</button></div>}

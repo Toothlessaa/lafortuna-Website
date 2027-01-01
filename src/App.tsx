@@ -111,7 +111,7 @@ export default function App() {
             <Route path="/admin/certificates/generated" element={<GeneratedCertificates />} />
             <Route path="/admin/certificates/:id" element={<CertificateDetail />} />
             </Route>
-            <Route element={<RequireRole role="treasurer" />}>
+            <Route element={<RequireRole role={['treasurer', 'secretary']} />}>
               <Route path="/admin/revenue" element={<AdminRevenue />} />
             </Route>
             <Route element={<RequireRole role="medicines_admin" />}>

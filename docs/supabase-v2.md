@@ -21,10 +21,10 @@
    npm run db:staff -- cashier@example.org treasurer
    ```
 
-   Use real confirmed addresses. For one person with multiple duties use e.g. `secretary,content_manager` without spaces. Super admin alone cannot collect cash or see applications. Other roles are `medicines_admin` and `agriculture_admin`.
+   Use real confirmed addresses. For one person with multiple duties use e.g. `secretary,content_manager` without spaces. Super admin alone cannot collect cash, see applications, or verify online payments. The secretary and treasurer can both open Cash & Revenue, record or void cash, and review GCash/LANDBANK payment screenshots. Other roles are `medicines_admin` and `agriculture_admin`.
 
    Deploy `supabase functions deploy staff-accounts --project-ref PROJECT_REF` for each new project. The function verifies the caller with Supabase Auth and checks the live super admin assignment. Keep the service key in the Edge runtime only. In **Staff & Settings**, create additional users by email, initial password and roles. Accounts are immediately confirmed; no invitation email is sent. Removing the final role removes staff access but keeps the Auth identity. If an account was created without roles, add the missing roles from its row.
-5. Sign in at `/admin/login` with your staff email and password. For mobile, set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in `mobile-admin/.env` and use the same credentials. The website handles office cash entry. Mobile shows the treasury report. The optional Firebase push function and webhook require separate provider configuration; database deployment creates buckets, policies and device registration, not provider secrets.
+5. Sign in at `/admin/login` with your staff email and password. For mobile, set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in `mobile-admin/.env` and use the same credentials. The website handles office cash entry and online payment screenshot verification. Mobile shows the treasury report. Super admins update the GCash/LANDBANK account details under Document Types. The optional Firebase push function and webhook require separate provider configuration; database deployment creates buckets, policies and device registration, not provider secrets.
 
 ## Web sessions and notifications
 
@@ -46,7 +46,7 @@ npm run db:import -- --apply  # one-time commit after reviewing counts and freez
 - Households, residents, public content, contact messages, medicine and agriculture data are inserted in dependency order. Prices are matched by document name. Review the six starter prices and remove obsolete services before opening intake. Schema or key conflicts abort the transaction. Review skipped tables in the output. See `scripts/legacy.mjs` for the exact allowlist.
 - Prior requests, certificates, templates, signatories, alternate fee records and old statistics are staged in `lf_private.v1_archive` for reconciliation, not activated in the office queues. Resolve outstanding V1 work before switching. V1 tracking codes are not valid in V2. Never treat legacy online payments as office cash.
 - No passwords, admin assignments, attendance or penalty records are transferred. The import excludes top-level ID/proof/receipt URLs and verification tokens. It does not copy Storage objects. Reconcile and re-upload approved files, replace old public links, configure signatories and verify templates before retiring old storage.
-- Confirm record counts, old financial totals and retention requirements with the office. Test restore, guest tracking, staff access, cash collection, free issuance, private downloads and release on the hosted project. Keep the old project available for rollback; if V2 has accepted writes, freeze both and reconcile differences first. Remove local DB credentials after deployment.
+- Confirm record counts, old financial totals and retention requirements with the office. Test restore, guest tracking, staff access, cash collection, online payment screenshot upload and review, free issuance, private downloads and release on the hosted project. Keep the old project available for rollback; if V2 has accepted writes, freeze both and reconcile differences first. Remove local DB credentials after deployment.
 
 ## Verification
 

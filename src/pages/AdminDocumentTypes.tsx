@@ -3,8 +3,9 @@ import AdminPageShell from '../components/AdminPageShell';
 import ConfirmDialog from '../components/ConfirmDialog';
 import LoadingSpinner from '../components/LoadingSpinner';
 import { supabase } from '../lib/supabaseClient';
+import { paymentImageAccept, readPaymentImage } from '../lib/paymentImage';
 import { useRealtime } from '../lib/useRealtime';
-import type { DocumentTypeRecord } from '../types';
+import type { DocumentTypeRecord, PaymentSettings } from '../types';
 
 // ─── DocumentTypeStats ─────────────────────────────────────────────────────
 
@@ -132,6 +133,152 @@ function DocumentTypeFormModal({
   );
 }
 
+// ─── PaymentSettingsPanel ─────────────────────────────────────────────────
+
+function QrField({ name, label, initial }: { name: string; label: string; initial?: string | null }) {
+  const [image, setImage] = useState(initial ?? '');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
+
+  async function preview(file: File) {
+    setLoading(true);
+    setError('');
+    setImage('');
+    try {
+      const { image } = await readPaymentImage(file, 5);
+      const canvas = document.createElement('canvas');
+      // Photos can grow when converted to PNG. Fit the database's 512 KiB limit.
+      for (const size of [1200, 900, 675, 500, 340]) {
+        const scale = Math.min(1, size / Math.max(image.naturalWidth, image.naturalHeight));
+        canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+        const ctx = canvas.getContext('2d')!;
+        ctx.fillStyle = 'white';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        const png = canvas.toDataURL('image/png');
+        if (png.length <= 699074) { setImage(png); return; }
+      }
+      throw Error('Crop the image to the QR code with its white border and try again.');
+    } catch (err) {
+      setError(err instanceof Error && !(err instanceof DOMException) ? err.message : 'Cannot read this image. Choose another file.');
+    } finally { setLoading(false); }
+  }
+
+  return <div className="grid content-start gap-2 text-sm">
+    <input type="hidden" name={name} value={image} disabled={loading || !!error} />
+    <label className="grid gap-2 font-bold">{label} QR (optional)
+        <input className="input font-normal" type="file" accept={paymentImageAccept} disabled={loading}
+        onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void preview(file); }} />
+    </label>
+    {loading && <p role="status">Preparing preview…</p>}
+    {error && <p role="alert" className="text-red-700">{error}</p>}
+    {image && <img className="mx-auto max-h-64" src={image} alt={`${label} QR preview`} />}
+    {(image || error) && <button type="button" className="btn-secondary" onClick={() => { setImage(''); setError(''); }}>Remove {label} QR</button>}
+  </div>;
+}
+
+function PaymentSettingsPanel() {
+  const [settings, setSettings] = useState<PaymentSettings | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  useEffect(() => { void load(); }, []);
+
+  async function load() {
+    if (!supabase) return;
+    const { data, error: fetchError } = await supabase.from('payment_settings').select('*').eq('id', 1).maybeSingle();
+    if (fetchError) setError(fetchError.message);
+    setSettings((data ?? null) as PaymentSettings | null);
+    setLoading(false);
+  }
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!supabase || saving) return;
+    setError(''); setNotice('');
+    const fd = new FormData(event.currentTarget);
+    if (!fd.has('gcash_qr') || !fd.has('landbank_qr')) {
+      setError('Wait for both previews or remove the invalid image before saving.');
+      return;
+    }
+    const payload = {
+      gcash_name: String(fd.get('gcash_name') ?? '').trim(),
+      gcash_number: String(fd.get('gcash_number') ?? '').trim(),
+      landbank_name: String(fd.get('landbank_name') ?? '').trim(),
+      landbank_account: String(fd.get('landbank_account') ?? '').trim(),
+      gcash_qr: fd.get('gcash_qr') || null,
+      landbank_qr: fd.get('landbank_qr') || null,
+      notes: String(fd.get('notes') ?? '').trim(),
+    };
+    if (settings && ((payload.gcash_qr && payload.gcash_qr === settings.gcash_qr && payload.gcash_number !== settings.gcash_number) ||
+      (payload.landbank_qr && payload.landbank_qr === settings.landbank_qr && payload.landbank_account !== settings.landbank_account))) {
+      setError('Replace or remove the QR code for the changed account number.');
+      return;
+    }
+    if (!payload.gcash_name || !payload.gcash_number || !payload.landbank_name || !payload.landbank_account) {
+      setError('Complete the GCash and LANDBANK account details.');
+      return;
+    }
+    setSaving(true);
+    const user = (await supabase.auth.getUser()).data.user;
+    const { error: saveError } = await supabase.from('payment_settings').upsert({
+      id: 1, ...payload, updated_at: new Date().toISOString(), updated_by: user?.id ?? null,
+    });
+    setSaving(false);
+    if (saveError) { setError(saveError.message); return; }
+    setNotice('Payment details updated.');
+    await load();
+  }
+
+  if (loading) return <div className="card"><LoadingSpinner label="Loading payment details" /></div>;
+
+  return (
+    <section className="card">
+      <div className="mb-4">
+        <h2 className="text-xl font-black text-slate-900">Online Payment Details</h2>
+        <p className="mt-1 text-sm text-slate-600">GCash and LANDBANK account details shown to residents before they upload their payment screenshot.</p>
+      </div>
+      {error ? <p className="mb-3 rounded-lg bg-red-50 p-3 text-sm font-bold text-red-800" role="alert">{error}</p> : null}
+      {notice ? <p className="mb-3 rounded-lg bg-emerald-50 p-3 text-sm font-bold text-emerald-800" role="status">{notice}</p> : null}
+      <form key={settings?.updated_at ?? 'payment-settings'} onSubmit={save} className="grid gap-4">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-1.5">
+            <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500" htmlFor="gcash_name">GCash Account Name</label>
+            <input id="gcash_name" name="gcash_name" required defaultValue={settings?.gcash_name ?? ''} className="input" placeholder="Barangay La Fortuna" />
+          </div>
+          <div className="grid gap-1.5">
+            <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500" htmlFor="gcash_number">GCash Number</label>
+            <input id="gcash_number" name="gcash_number" required inputMode="tel" defaultValue={settings?.gcash_number ?? ''} className="input" placeholder="09XX XXX XXXX" />
+          </div>
+          <div className="grid gap-1.5">
+            <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500" htmlFor="landbank_name">LANDBANK Account Name</label>
+            <input id="landbank_name" name="landbank_name" required defaultValue={settings?.landbank_name ?? ''} className="input" placeholder="Barangay La Fortuna" />
+          </div>
+          <div className="grid gap-1.5">
+            <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500" htmlFor="landbank_account">LANDBANK Account Number</label>
+            <input id="landbank_account" name="landbank_account" required defaultValue={settings?.landbank_account ?? ''} className="input" placeholder="Account number" />
+          </div>
+        </div>
+        <p className="text-sm text-slate-600">Upload the official reusable receiving QR from each app, without a fixed amount (PNG, JPEG, or JPG only, up to 5 MB). Scan the preview to verify the recipient before saving. These images will be public.</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <QrField name="gcash_qr" label="GCash" initial={settings?.gcash_qr} />
+          <QrField name="landbank_qr" label="LANDBANK" initial={settings?.landbank_qr} />
+        </div>
+        <div className="grid gap-1.5">
+          <label className="text-xs font-black uppercase tracking-[0.16em] text-slate-500" htmlFor="payment_notes">Notes (optional)</label>
+          <textarea id="payment_notes" name="notes" rows={2} defaultValue={settings?.notes ?? ''} className="input" placeholder="e.g. Use your Tracking ID as the payment note." />
+        </div>
+        <div className="flex justify-end">
+          <button type="submit" disabled={saving} className="btn-primary">{saving ? 'Saving...' : 'Save Payment Details'}</button>
+        </div>
+      </form>
+    </section>
+  );
+}
+
 // ─── Main Page ────────────────────────────────────────────────────────────
 
 export default function AdminDocumentTypes() {
@@ -213,6 +360,8 @@ export default function AdminDocumentTypes() {
     <AdminPageShell title="Document Types">
       {error ? <p className="rounded-lg bg-red-50 p-4 text-sm font-bold text-red-800">{error}</p> : null}
       {notice ? <p className="rounded-lg bg-emerald-50 p-4 text-sm font-bold text-emerald-800">{notice}</p> : null}
+
+      <PaymentSettingsPanel />
 
       {/* Stats */}
       <DocumentTypeStats items={items} />

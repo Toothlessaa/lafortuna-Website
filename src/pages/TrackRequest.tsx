@@ -63,7 +63,7 @@ export default function TrackRequest() {
             <h2 className="text-xl font-black text-slate-950">Request Status</h2>
             {status && <StatusBadge status={status} />}
           </div>
-          <p className="mt-4 text-sm leading-6 text-slate-600">{!status ? 'Your request status will appear here after you search.' : status === 'Rejected' ? 'Please contact the barangay office for assistance with your request.' : status === 'Released' ? 'Your document has been released.' : 'Bring your valid ID and requirements to the office. Pay any applicable fee in cash before generation.'}</p>
+          <p className="mt-4 text-sm leading-6 text-slate-600">{!status ? 'Your request status will appear here after you search.' : status === 'Rejected' ? 'Please contact the barangay office for assistance with your request.' : status === 'Released' ? 'Your document has been released.' : 'Bring your valid ID and requirements to the office. If you paid online, wait for the secretary to verify your payment screenshot before generation.'}</p>
         </div>
         {status && status !== 'Rejected' && <StatusTimeline status={status} />}
       </div>

@@ -4,7 +4,7 @@ const steps = [
   { target: 'request-page-header', title: 'Request Barangay Documents Online', description: 'Start your request here. Bring your valid ID and requirements to the office for verification.' },
   { target: 'full_name', title: 'Fill in Your Details', description: 'Enter your name, address, purok, and contact number so the barangay can process your request.' },
   { target: 'document_type', title: 'Choose a Document', description: 'Select the type of document you need and choose your purpose.' },
-  { target: 'payment-section', title: 'Document Fee', description: 'If a fee applies, pay in cash at the barangay hall and keep your official receipt.' },
+  { target: 'payment-section', title: 'Payment', description: 'For paid documents, choose GCash or LANDBANK and upload a clear screenshot of your payment. Walk-in requests pay cash at the office.' },
   { target: 'submit-request-btn', title: 'Submit & Track', description: 'After submitting, save your private Tracking ID. Use it on the Track page to check your request.' },
 ];
 

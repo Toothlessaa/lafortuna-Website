@@ -5,7 +5,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import DocumentRequestForm from '../components/DocumentRequestForm';
 import LoadingSpinner from '../components/LoadingSpinner';
 import StatusBadge from '../components/StatusBadge';
-import { supabase } from '../lib/supabaseClient';
+import { paymentProofsBucket, supabase } from '../lib/supabaseClient';
 import type { DocumentRequest, RequestStatus } from '../types';
 
 const transitions: Record<RequestStatus, RequestStatus[]> = {
@@ -16,6 +16,10 @@ const statuses = Object.keys(transitions) as RequestStatus[];
 const heading = 'text-[11px] font-black uppercase tracking-[0.16em] text-slate-500';
 const panel = 'rounded-2xl border border-slate-200 bg-slate-50/60 p-3';
 type Change = { request: DocumentRequest; status: RequestStatus };
+
+function paymentMethodLabel(method: string | null) {
+  return method === 'gcash' ? 'GCash' : method === 'landbank' ? 'LANDBANK' : method === 'cash' ? 'Cash' : '—';
+}
 
 export default function AdminDashboard() {
   const [rows, setRows] = useState<DocumentRequest[]>([]);
@@ -29,6 +33,13 @@ export default function AdminDashboard() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  const [proofQueue, setProofQueue] = useState<DocumentRequest[]>([]);
+  const [proofUrls, setProofUrls] = useState<Record<string, string>>({});
+  const [proofLoading, setProofLoading] = useState(true);
+  const [proofViewer, setProofViewer] = useState<{ name: string; url: string } | null>(null);
+  const [decision, setDecision] = useState<{ request: DocumentRequest; accept: boolean } | null>(null);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
   const reload = () => setRevision(n => n + 1);
 
   useEffect(() => {
@@ -67,6 +78,35 @@ export default function AdminDashboard() {
     return () => { current = false; };
   }, [revision, page, filter]);
 
+  useEffect(() => {
+    const client = supabase;
+    if (!client) return;
+    let current = true;
+    setProofLoading(true);
+    void client.from('document_requests')
+      .select('*')
+      .eq('request_source', 'online')
+      .eq('payment_proof_status', 'pending')
+      .order('created_at')
+      .order('id')
+      .limit(50)
+      .then(async ({ data, error }) => {
+        if (!current) return;
+        if (error) { setError(error.message); setProofLoading(false); return; }
+        const items = (data ?? []) as DocumentRequest[];
+        setProofQueue(items);
+        const urls = await Promise.all(items.filter(r => r.payment_proof_path).map(async r => {
+          const { data: signed } = await client.storage.from(paymentProofsBucket)
+            .createSignedUrl(r.payment_proof_path as string, 300);
+          return [r.id, signed?.signedUrl ?? ''] as const;
+        }));
+        if (!current) return;
+        setProofUrls(Object.fromEntries(urls));
+        setProofLoading(false);
+      });
+    return () => { current = false; };
+  }, [revision]);
+
   async function move() {
     if (!supabase || !change) return;
     const { request, status } = change;
@@ -75,6 +115,23 @@ export default function AdminDashboard() {
     const { error } = await supabase.rpc('transition_request', { p_request: request.id, p_status: status });
     if (error) setError(error.message);
     else { setNotice(`${request.full_name} — ${status}`); reload(); }
+  }
+
+  async function reviewPayment() {
+    if (!supabase || !decision || busy) return;
+    setBusy(true); setError(''); setNotice('');
+    const { error } = await supabase.rpc('review_online_payment', {
+      p_request: decision.request.id,
+      p_accept: decision.accept,
+      p_reason: decision.accept ? null : reason.trim(),
+    });
+    setBusy(false);
+    if (error) { setError(error.message); return; }
+    setNotice(decision.accept
+      ? `Payment verified for ${decision.request.full_name}.`
+      : `Payment marked not received — request rejected for ${decision.request.full_name}.`);
+    setDecision(null); setReason('');
+    reload();
   }
 
   return <AdminPageShell title="Dashboard">
@@ -105,6 +162,51 @@ export default function AdminDashboard() {
         })}
       </div>
     </section>
+
+    <section className="mt-4 rounded-2xl border border-sky-200 bg-white p-4 shadow-sm sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-black text-slate-900">Online payments for verification</h2>
+          <p className="mt-1 text-sm text-slate-600">Check the screenshot and confirm whether the GCash or LANDBANK payment was received.</p>
+        </div>
+        <span className="rounded-full bg-sky-100 px-3 py-1 text-xs font-black text-sky-800">{proofQueue.length} pending</span>
+      </div>
+      {proofLoading ? <LoadingSpinner label="Loading payment proofs" /> : proofQueue.length === 0 ? (
+        <p className="mt-4 rounded-xl border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">No online payment screenshots waiting for verification.</p>
+      ) : (
+        <ul className="mt-4 grid gap-3">
+          {proofQueue.map(r => {
+            const url = proofUrls[r.id];
+            return <li key={r.id} className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-4 lg:grid-cols-[190px_1fr]">
+              <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+                {url ? (
+                  <button type="button" onClick={() => setProofViewer({ name: r.full_name, url })} className="block w-full" aria-label={`View payment screenshot from ${r.full_name}`}>
+                    <img src={url} alt={`Payment screenshot from ${r.full_name}`} className="h-40 w-full object-cover" />
+                  </button>
+                ) : <div className="grid h-40 place-items-center px-3 text-center text-xs font-bold text-slate-400">Screenshot unavailable</div>}
+              </div>
+              <div className="grid gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <p className="text-base font-black text-slate-950">{r.full_name}</p>
+                    <p className="text-sm text-slate-600">{r.document_type} · PHP {r.fee_amount.toFixed(2)}</p>
+                    <p className="text-xs text-slate-500">Purpose: {r.purpose} · ID: {r.id.slice(0, 8)}</p>
+                  </div>
+                  <StatusBadge kind="payment" status="pending" />
+                </div>
+                <p className="text-sm font-bold text-slate-700">Method: {paymentMethodLabel(r.payment_method)}</p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" disabled={busy} onClick={() => { setReason(''); setDecision({ request: r, accept: true }); }} className="btn-primary text-xs">Payment Received</button>
+                  <button type="button" disabled={busy} onClick={() => { setReason(''); setDecision({ request: r, accept: false }); }} className="rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-xs font-black text-red-700 hover:bg-red-100 disabled:opacity-50">Payment Not Received</button>
+                  {url && <button type="button" onClick={() => setProofViewer({ name: r.full_name, url })} className="btn-secondary text-xs">View Screenshot</button>}
+                </div>
+              </div>
+            </li>;
+          })}
+        </ul>
+      )}
+    </section>
+
     {loading ? <LoadingSpinner label="Loading requests" variant="card" /> : !rows.length ? (
       <section className="mt-4 rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm">
         <p className="text-base font-black text-slate-950">No requests match this filter</p>
@@ -115,6 +217,33 @@ export default function AdminDashboard() {
     </ul>}
     {(page > 0 || rows.length > 25) && <div className="mt-4 flex gap-3"><button className="btn-secondary" disabled={!page} onClick={() => setPage(page-1)}>Previous</button><button className="btn-secondary" disabled={rows.length <= 25} onClick={() => setPage(page+1)}>Next</button></div>}
     {change && <ConfirmDialog open title="Update Request Status" message={`${change.request.full_name} · ${change.request.document_type} — change status to ${change.status}?`} confirmLabel={change.status} onCancel={() => setChange(null)} onConfirm={move} />}
+
+    {proofViewer && <div className="fixed inset-0 z-[85] grid place-items-center bg-slate-950/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label="Payment screenshot" onClick={() => setProofViewer(null)}>
+      <div className="w-full max-w-3xl rounded-2xl bg-white p-4 shadow-2xl sm:p-5" onClick={e => e.stopPropagation()}>
+        <div className="mb-3 flex items-center justify-between gap-3">
+          <h3 className="font-serif text-xl font-bold text-slate-950">Payment screenshot — {proofViewer.name}</h3>
+          <button type="button" className="btn-secondary text-xs" onClick={() => setProofViewer(null)}>Close</button>
+        </div>
+        <img src={proofViewer.url} alt={`Payment screenshot from ${proofViewer.name}`} className="mx-auto max-h-[75vh] max-w-full rounded-xl object-contain" />
+      </div>
+    </div>}
+
+    {decision && <div className="fixed inset-0 z-[85] grid place-items-center bg-slate-950/60 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="decision-title">
+      <form className="w-full max-w-md rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl" onSubmit={e => { e.preventDefault(); void reviewPayment(); }}>
+        <h2 id="decision-title" className="font-serif text-2xl font-bold text-slate-950">{decision.accept ? 'Confirm Payment Received' : 'Mark Payment Not Received'}</h2>
+        <p className="mt-3 text-sm leading-6 text-slate-600">{decision.accept
+          ? `Confirm that PHP ${decision.request.fee_amount.toFixed(2)} via ${paymentMethodLabel(decision.request.payment_method)} was received from ${decision.request.full_name}?`
+          : `Reject the request of ${decision.request.full_name}? The resident will need to contact the barangay office.`}</p>
+        {!decision.accept && <label className="mt-4 grid gap-2 text-sm font-bold text-slate-800">
+          <span>Reason<span className="text-red-600"> *</span></span>
+          <textarea className="input" rows={3} required minLength={3} maxLength={300} value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. No matching payment received" />
+        </label>}
+        <div className="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+          <button type="button" className="btn-secondary" disabled={busy} onClick={() => { setDecision(null); setReason(''); }}>Cancel</button>
+          <button type="submit" disabled={busy} className={decision.accept ? 'btn-primary' : 'inline-flex min-h-11 items-center justify-center rounded-lg bg-red-700 px-5 py-3 text-sm font-bold text-white transition-colors duration-200 hover:bg-red-800 disabled:opacity-50'}>{busy ? 'Saving...' : decision.accept ? 'Confirm Received' : 'Reject Request'}</button>
+        </div>
+      </form>
+    </div>}
   </AdminPageShell>;
 }
 
@@ -134,7 +263,13 @@ function RequestCard({ request: r, canGenerate, onChange }: {request: DocumentRe
     </div>
     <div className={panel}>
       <p className={heading}>Payment</p>
-      <p className="mt-1 text-sm font-bold text-slate-700">{r.fee_amount ? `Cash at the office · PHP ${r.fee_amount.toFixed(2)}` : 'No payment required for this document type.'}</p>
+      <p className="mt-1 text-sm font-bold text-slate-700">{r.fee_amount
+        ? `${r.request_source === 'online' ? 'Online' : 'Cash at the office'} · ${paymentMethodLabel(r.payment_method)} · PHP ${r.fee_amount.toFixed(2)}`
+        : 'No payment required for this document type.'}</p>
+      {r.fee_amount > 0 && r.request_source === 'online' && <div className="mt-2">
+        <StatusBadge kind="payment" status={r.payment_proof_status === 'verified' ? 'paid' : r.payment_proof_status === 'rejected' ? 'rejected' : r.payment_proof_status === 'pending' ? 'pending' : 'unpaid'} />
+      </div>}
+      {r.payment_review_reason && <p className="mt-2 text-xs font-bold text-red-700">Reason: {r.payment_review_reason}</p>}
     </div>
     <div className={`${panel} flex flex-wrap items-center justify-between gap-2`}>
       <div><p className={`${heading} mb-1`}>Request status</p><StatusBadge status={r.status} /></div>

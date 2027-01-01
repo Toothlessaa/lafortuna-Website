@@ -20,8 +20,10 @@ test('empty project, live roles, guest privacy, cash, issuance and Manila report
   const run=(sql,params)=>db.query(sql,params);
   const one=async(sql,params)=>Object.values((await run(sql,params)).rows[0])[0];
   await db.exec(`create role anon; create role authenticated; create schema auth; create schema storage;
-    create table auth.users(id uuid primary key); create table storage.buckets(id text,name text,public boolean,file_size_limit int);
-    create table storage.objects(bucket_id text); grant usage on schema auth to authenticated, anon;
+    create table auth.users(id uuid primary key); create table storage.buckets(id text,name text,public boolean,file_size_limit int,allowed_mime_types text[]);
+    create table storage.objects(id uuid default gen_random_uuid() primary key,bucket_id text,name text,metadata jsonb not null default '{}'::jsonb);
+    alter table storage.objects enable row level security;
+    grant usage on schema auth, storage to authenticated, anon; grant select,insert on storage.objects to authenticated, anon;
     create function auth.uid() returns uuid language sql as $$select nullif(current_setting('test.uid',true),'')::uuid$$;
     create function auth.jwt() returns jsonb language sql as $$select jsonb_build_object('aal',current_setting('test.aal',true))$$;`);
   const adapter={query:(sql,args)=>sql.includes(';')?db.exec(sql):run(sql,args)};
@@ -34,10 +36,32 @@ test('empty project, live roles, guest privacy, cash, issuance and Manila report
   const uid=crypto.randomUUID(),secret=crypto.randomUUID();
   await db.exec(`insert into auth.users values('${uid}');insert into admin_users(user_id,role) values('${uid}','secretary');set role anon`);
   const kind=await one('select id from document_types where sort_order=1');
-  const submit=walk=>one(`select submit_request($1,'Test Applicant','Test address','A','09123456789','Testing',$2,$3)`,[kind,secret,walk]);
+  const submit=(walk,method=null,proof=null,contact='09123456789',code=secret)=>one(
+    `select submit_request($1,'Test Applicant','Test address','A',$4,'Testing',$2,$3,$5,$6)`,
+    [kind,code,walk,contact,method,proof]
+  );
+  const addProof=(path,metadata={size:120,mimetype:'image/png'})=>run(
+    `insert into storage.objects(bucket_id,name,metadata) values('payment-proofs',$1,$2)`, [path,JSON.stringify(metadata)]);
+  await t.test('Guest proof uploads allow preflight, PNG and both JPEG extensions only', async () => {
+    const path=ext=>`pending/${crypto.randomUUID()}.${ext}`;
+    await addProof(path('png'),{});
+    for (const ext of ['jpeg','jpg']) await addProof(path(ext),{size:120,mimetype:'image/jpeg'});
+    await assert.rejects(addProof(path('webp'),{}),/row-level security/);
+    await assert.rejects(addProof(path('jpg'),{size:120,mimetype:'image/webp'}),/row-level security/);
+    assert.equal(await one('select count(*)::int from storage.objects'),0);
+  });
+  const proof=crypto.randomUUID(),proofPath=`pending/${proof}.png`;
   await assert.rejects(submit(true),/Secretary/);
-  const id=await submit(false);
-  assert.equal(await submit(false),id);
+  await assert.rejects(submit(false),/GCash or LANDBANK/);
+  await assert.rejects(submit(false,'gcash'),/Upload a payment screenshot/);
+  await assert.rejects(submit(false,'gcash','pending/not-a-proof.png'),/Invalid payment screenshot path/);
+  await addProof(proofPath);
+  await assert.rejects(submit(false,'gcash',`pending/${crypto.randomUUID()}.png`),/upload not found/);
+  const id=await submit(false,'gcash',proofPath);
+  assert.equal(await submit(false,'gcash',proofPath),id);
+  const rejectProofPath=`pending/${crypto.randomUUID()}.png`;
+  await addProof(rejectProofPath);
+  const rejectId=await submit(false,'landbank',rejectProofPath,'09888888888',crypto.randomUUID());
   await assert.rejects(run('select * from document_requests'),/permission denied/);
   assert.equal(await one('select track_request($1,gen_random_uuid())',[id]),null);
   assert.equal(await one('select track_request($1,$2)',[id,secret]),'Pending');
@@ -47,6 +71,19 @@ test('empty project, live roles, guest privacy, cash, issuance and Manila report
   assert.equal(await one('select count(*)::int from admin_users'),0);
   await db.exec(`set test.uid='${uid}'`);
   assert.equal(await one('select role from admin_users'),'secretary');
+  await t.test('Only super admins publish receiving QR images; guests can read them', async () => {
+    await db.exec('begin');
+    try {
+      const png='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+      const publish=()=>run('update payment_settings set gcash_qr=$1,landbank_qr=$1 returning id',[png]);
+      assert.equal((await publish()).rows.length,0);
+      await db.exec(`reset role; insert into admin_users(user_id,role) values('${uid}','super_admin'); set role authenticated`);
+      assert.equal((await publish()).rows.length,1);
+      await db.exec('set role anon');
+      assert.equal(await one('select gcash_qr from payment_settings'),png);
+      await assert.rejects(publish(),/permission denied/);
+    } finally { await db.exec('rollback'); }
+  });
   await t.test('Secretary can open population summaries and both directory views', async () => {
     await db.exec('begin');
     try {
@@ -75,19 +112,25 @@ test('empty project, live roles, guest privacy, cash, issuance and Manila report
       assert.equal((await one('select search_households_with_residents()')).total,0);
     } finally { await db.exec('rollback'); }
   });
+  await assert.rejects(transition('Processing'),/Invalid transition/);
+  const review=(request,accept,reason=null)=>run('select review_online_payment($1,$2,$3)',[request,accept,reason]);
+  await assert.rejects(review(rejectId,false,'No'),/between 3 and 300/);
+  await review(rejectId,false,'No matching payment received');
+  await assert.rejects(run('select transition_request($1,$2)',[rejectId,'Processing']),/Invalid transition/);
+  await review(id,true);
   await transition('Processing');
   await assert.rejects(transition('Ready for Pickup'),/missing/);
-  const cash=(amount,receipt)=>run('select collect_cash($1,$2,$3)',[id,amount,receipt]);
-  await assert.rejects(cash(100,'OR1'),/Treasurer/);
-  await db.exec(`reset role;update admin_users set role='treasurer';update document_types set default_fee=125 where sort_order=1;set role authenticated`);
-  assert.equal(await one('select count(*)::int from document_requests'),0);
+  const cashId=await one(`select submit_request($1,'Cash Applicant','Test address','A','09999999999','Testing',$2,true)`,[kind,crypto.randomUUID()]);
+  await run('select transition_request($1,$2)',[cashId,'Processing']);
+  const cash=(amount,receipt)=>run('select collect_cash($1,$2,$3)',[cashId,amount,receipt]);
+  await db.exec(`reset role;update document_types set default_fee=125 where sort_order=1;set role authenticated`);
+  assert.equal(await one('select count(*)::int from document_requests'),3);
   await assert.rejects(cash(125,'OR1'),/exact fee/);
   await cash(100,'OR1');
   await assert.rejects(cash(100,'OR2'),/unique/);
-  await run(`select void_cash($1,'OR1','misprinted')`,[id]);
+  await run(`select void_cash($1,'OR1','misprinted')`,[cashId]);
   await cash(100,'OR2');
-  await db.exec(`reset role;insert into admin_users(user_id,role) values('${uid}','secretary');
-    insert into certificate_signatories(full_name,position) values('Test','Captain');set role authenticated`);
+  await db.exec(`reset role;insert into certificate_signatories(full_name,position) values('Test','Captain');set role authenticated`);
   await assert.rejects(transition('Ready for Pickup'),/missing/);
   const {number}=await one('select reserve_certificate($1,$2)',[id,kind]);
   await run(`insert into generated_certificates(request_id,certificate_type_id,certificate_number,template_version,requestor_name,issue_date,signatory_id,signatory_name,signatory_position)
@@ -103,8 +146,8 @@ test('empty project, live roles, guest privacy, cash, issuance and Manila report
   });
   await assert.rejects(transition('Processing'),/Invalid/);
   await db.exec(`reset role;
-    with items as (insert into document_requests(request_source,full_name,address,contact_number,purpose,type_id,document_type,fee_amount)
-      select 'walk_in','Test','Office','09123456789','Demo','${kind}','Clearance',100 from generate_series(1,502) returning id)
+    with items as (insert into document_requests(request_source,full_name,address,contact_number,purpose,type_id,document_type,fee_amount,payment_method)
+      select 'walk_in','Test','Office','09123456789','Demo','${kind}','Clearance',100,'cash' from generate_series(1,502) returning id)
     insert into cash_payments(request_id,amount,receipt_no,collected_at,collected_by)
     select id,100,upper(id::text),'2020-01-01 00:00+08'::timestamptz + case when row_number() over()=502 then interval '1 day' else interval '0' end,'${uid}' from items;
     set role authenticated`);

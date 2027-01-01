@@ -142,7 +142,7 @@ export default function AdminSidebar({ roles, onLogout, isOpen, onClose }: Admin
             </>
           ) : null}
 
-          {roles.includes('treasurer') ? (
+          {(roles.includes('treasurer') || roles.includes('secretary')) ? (
             <>
               <SectionLabel label="Financial" />
               <div onClick={handleClose}><NavLinkItem to="/admin/revenue" icon={I.Revenue} label="Cash & Revenue" /></div>

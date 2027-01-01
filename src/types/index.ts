@@ -1,6 +1,10 @@
 export type RequestStatus = 'Pending' | 'Processing' | 'Ready for Pickup' | 'Released' | 'Rejected';
 
-export type PaymentStatus = 'not_applicable' | 'paid';
+export type PaymentStatus = 'not_applicable' | 'unpaid' | 'pending' | 'paid' | 'rejected';
+
+export type PaymentMethod = 'cash' | 'gcash' | 'landbank';
+
+export type PaymentProofStatus = 'not_required' | 'pending' | 'verified' | 'rejected';
 
 export type DocumentType = string;
 
@@ -27,6 +31,25 @@ export type DocumentRequest = {
   status: RequestStatus;
   created_at: string;
   fee_amount: number;
+  payment_method: PaymentMethod | null;
+  payment_proof_path: string | null;
+  payment_proof_status: PaymentProofStatus;
+  payment_reviewed_by: string | null;
+  payment_reviewed_at: string | null;
+  payment_review_reason: string | null;
+};
+
+export type PaymentSettings = {
+  id: number;
+  gcash_name: string;
+  gcash_number: string;
+  landbank_name: string;
+  landbank_account: string;
+  gcash_qr: string | null;
+  landbank_qr: string | null;
+  notes: string;
+  updated_at: string;
+  updated_by: string | null;
 };
 
 export type DocumentFee = {
